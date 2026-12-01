@@ -684,7 +684,7 @@ def test_the_migration_seeds_the_list_from_the_terms_in_use(tmp_path):
     cfg.attributes["database_url"] = "sqlite:///" + db.as_posix()
     script = ScriptDirectory.from_config(cfg)
     assert script.get_heads() == [
-        "c1128e5a7d0f"
+        "d2ae01a5c0de"
     ]  # the estimate void (#1128) is the head
     assert script.get_revision("e5c1a7d3f9b2").down_revision == "95209e8d293c"
 

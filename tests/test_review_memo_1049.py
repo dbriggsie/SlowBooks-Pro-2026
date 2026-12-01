@@ -203,7 +203,7 @@ def test_the_migration_adds_the_column_and_walks_back(tmp_path):
     script = ScriptDirectory.from_config(cfg)
     assert script.get_revision(REVISION).down_revision == "e1055c0de4a1"
     assert script.get_heads() == [
-        "c1128e5a7d0f"
+        "d2ae01a5c0de"
     ]  # the estimate void (#1128) is the head
     command.upgrade(cfg, "e1055c0de4a1")  # the step below it
     with sqlite3.connect(db) as conn:

@@ -314,6 +314,7 @@ def post_invoice(data: InvoiceCreate, db: Session, *, number: str | None = None)
             is_taxable=(
                 line_data.is_taxable if line_data.is_taxable is not None else True
             ),
+            vat_code=line_data.vat_code,
             line_order=i,
         )
         db.add(line)
@@ -732,6 +733,7 @@ def update_invoice(invoice_id: int, data: InvoiceUpdate, db: Session = Depends(g
                             if line_data.is_taxable is not None
                             else True
                         ),
+                        vat_code=line_data.vat_code,
                         line_order=i,
                     )
                 )

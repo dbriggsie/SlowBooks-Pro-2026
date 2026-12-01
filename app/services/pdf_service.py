@@ -1208,6 +1208,17 @@ _jinja_env.globals["is_uae"] = _country.is_uae
 _jinja_env.globals["tax_word"] = lambda company: (
     "VAT" if _country.is_uae(company) else "Tax"
 )
+from app.services import vat_codes as _vat_codes  # noqa: E402
+
+# A UAE tax invoice's VAT on each line, its summary by kind of supply and the
+# reason a zero-rated or exempt line carries none (vat_codes.py).
+_jinja_env.globals["vat_tag"] = lambda code: _vat_codes.VAT_TAG.get(code or "", "")
+_jinja_env.globals["vat_summary"] = _vat_codes.summarize
+_jinja_env.globals["vat_notes"] = lambda lines: [
+    _vat_codes.VAT_NOTES[row["code"]]
+    for row in _vat_codes.summarize(lines)
+    if row["code"] in _vat_codes.VAT_NOTES
+]
 _jinja_env.globals["country_line"] = country_line
 
 # Templates may call terms('Invoice'); a direct render without company

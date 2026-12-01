@@ -2104,6 +2104,7 @@ const TaxExempt = {
                 box.title = 'Sales tax applies to this line';
             }
         });
+        if (typeof VatLine !== 'undefined') VatLine.follow(c, tbody, exempt);
         return exempt;
     },
 

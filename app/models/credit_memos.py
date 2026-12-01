@@ -16,6 +16,7 @@ from sqlalchemy import (
     Text,
     Enum,
     ForeignKey,
+    event,
     false,
     func,
 )
@@ -118,6 +119,10 @@ class CreditMemoLine(Base):
     cost_code_id = Column(Integer, ForeignKey("cost_codes.id"), nullable=True)
     cost_type = Column(String(20), nullable=True)
     line_order = Column(Integer, default=0)
+    # A UAE company's VAT code (app/services/vat_codes.py), as on an invoice
+    # line; the memo line stores no taxable flag, so the code it is given is
+    # kept. NULL on a US company's books.
+    vat_code = Column(String(2), nullable=True)
 
     credit_memo = relationship("CreditMemo", back_populates="lines")
     item = relationship("Item")
@@ -135,3 +140,13 @@ class CreditApplication(Base):
 
     credit_memo = relationship("CreditMemo", back_populates="applications")
     invoice = relationship("Invoice", backref="credit_applications")
+
+
+@event.listens_for(CreditMemoLine, "before_insert")
+@event.listens_for(CreditMemoLine, "before_update")
+def _line_vat_code(_mapper, connection, target):
+    """A UAE company's credit memo line keeps the code it was given, else the
+    one its memo's tax and customer say (vat_codes.fill_line_vat_code)."""
+    from app.services.vat_codes import fill_line_vat_code
+
+    fill_line_vat_code(connection, target, CreditMemo.__table__, "credit_memo_id")

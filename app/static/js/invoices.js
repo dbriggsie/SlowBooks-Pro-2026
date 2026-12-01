@@ -64,6 +64,7 @@ const SalesLines = {
             if (tax.disabled) tax.dataset.was = item.is_taxable !== false ? '1' : '0';
             else tax.checked = item.is_taxable !== false;
         }
+        if (typeof VatLine !== 'undefined') VatLine.fromItem(row, item);
         return item;
     },
 
@@ -207,6 +208,71 @@ const TaxDefault = {
     },
 };
 window.TaxDefault = TaxDefault;
+
+// A UAE company's VAT code on a sales line (app/services/vat_codes.py): a
+// select in place of the Tax box, which stays in the row, hidden, so every
+// total reads it as before (SR is the only code the 5% applies to). A line
+// nobody has chosen a code for follows the customer: zero-rated for one
+// abroad (an export), standard rated in the UAE. A US company sees the box.
+const VatLine = {
+    CODES: [['SR', '5%'], ['ZR', '0% (zero-rated)'], ['EX', 'Exempt'], ['OS', 'Out of scope']],
+    on() {
+        const s = (typeof App !== 'undefined' && App && App.settings) || {};
+        return !!(s.country_profile && s.country_profile.country === 'AE');
+    },
+    header() {
+        return VatLine.on() ? '<span title="VAT on this line">VAT</span>' : 'Tax';
+    },
+    // the cell's content for a line drawn from `line` (blank = new)
+    cell(line, recalc) {
+        const checked = TaxDefault.checked(line);
+        if (!VatLine.on()) {
+            return `<input type="checkbox" class="line-taxable" title="Sales tax applies to this line" ${checked} onchange="${recalc}">`;
+        }
+        const code = (line && line.vat_code) || (checked ? 'SR' : 'ZR');
+        const chosen = line && line.vat_code ? ' data-touched="1"' : '';
+        const opts = VatLine.CODES.map(([v, label]) =>
+            `<option value="${v}" ${v === code ? 'selected' : ''}>${label}</option>`).join('');
+        return `<select class="line-vat" aria-label="VAT on this line"${chosen} onchange="this.dataset.touched='1'; VatLine.toBox(this); ${recalc}">${opts}</select>`
+            + `<input type="checkbox" class="line-taxable" hidden tabindex="-1" aria-hidden="true" ${code === 'SR' ? 'checked' : ''}>`;
+    },
+    toBox(select) {
+        const row = select.closest('tr');
+        const box = row && row.querySelector('.line-taxable');
+        if (box && !box.disabled) box.checked = select.value === 'SR';
+    },
+    abroad(customer) {
+        const c = String((customer && customer.bill_country) || '').trim().toUpperCase();
+        return !!c && !['AE', 'UAE', 'ARE', 'UNITED ARAB EMIRATES'].includes(c);
+    },
+    // after the customer or the exempt switch moves (TaxExempt.enforce)
+    follow(customer, tbody, exempt) {
+        if (!tbody || !VatLine.on()) return;
+        const abroad = VatLine.abroad(customer);
+        tbody.querySelectorAll('.line-vat').forEach(sel => {
+            if (!sel.dataset.touched) sel.value = abroad ? 'ZR' : 'SR';
+            if (exempt && sel.value === 'SR') sel.value = abroad ? 'ZR' : 'EX';
+            sel.disabled = !!exempt;
+            const box = sel.closest('tr') && sel.closest('tr').querySelector('.line-taxable');
+            if (box) box.checked = !exempt && sel.value === 'SR';
+        });
+    },
+    // an item that is not taxable: its line is exempt (zero-rated abroad)
+    fromItem(row, item) {
+        const sel = row && row.querySelector('.line-vat');
+        if (!sel || !item) return;
+        if (item.is_taxable === false && sel.value === 'SR') {
+            sel.value = 'EX';
+            sel.dataset.touched = '1';
+            VatLine.toBox(sel);
+        }
+    },
+    value(row) {
+        const sel = row.querySelector('.line-vat');
+        return sel ? sel.value : null;
+    },
+};
+window.VatLine = VatLine;
 
 const InvoicesPage = {
     // The document's literal face, as the PDF prints it: a flagged pledge is a
@@ -854,7 +920,7 @@ const InvoicesPage = {
                 <table class="line-items-table">
                     <thead><tr>
                         <th scope="col">Item</th><th scope="col">Description</th>${InvoicesPage.lineClasses() ? Nonprofit.classHeadHtml() : ''}${InvoicesPage.costCells() ? SalesCost.headHtml() : ''}<th scope="col" class="col-qty">Qty</th>
-                        <th scope="col" class="col-rate">Rate</th><th scope="col" title="Sales tax applies to this line">Tax</th><th scope="col" class="col-amount">Amount</th><th scope="col" class="col-actions"></th>
+                        <th scope="col" class="col-rate">Rate</th><th scope="col" title="Sales tax applies to this line">${typeof VatLine !== 'undefined' ? VatLine.header() : 'Tax'}</th><th scope="col" class="col-amount">Amount</th><th scope="col" class="col-actions"></th>
                     </tr></thead>
                     <tbody id="inv-lines">
                         ${inv.lines.map((l, i) => InvoicesPage.lineRowHtml(i, l, items)).join('')}
@@ -989,7 +1055,7 @@ const InvoicesPage = {
             ${InvoicesPage.costCells() ? SalesCost.cellHtml(line) : ''}
             <td><input class="line-qty" type="number" step="0.0001" value="${line.quantity || 1}" oninput="InvoicesPage.recalc()">${SalesLines.onHandHtml(line.item_id, items)}</td>
             <td><input class="line-rate money" type="number" step="0.0001" ${Number(line.rate) < 0 || items.some(i => i.is_discount && i.id == line.item_id) ? '' : 'min="0" '}value="${Number(line.rate) || 0}" oninput="InvoicesPage.recalc()"></td>
-            <td style="text-align:center"><input type="checkbox" class="line-taxable" title="Sales tax applies to this line" ${TaxDefault.checked(line)} onchange="InvoicesPage.recalc()"></td>
+            <td style="text-align:center">${typeof VatLine !== 'undefined' ? VatLine.cell(line, 'InvoicesPage.recalc()') : `<input type="checkbox" class="line-taxable" title="Sales tax applies to this line" ${TaxDefault.checked(line)} onchange="InvoicesPage.recalc()">`}</td>
             <td class="col-amount line-amount">${formatCurrency((line.quantity||1) * (line.rate||0))}</td>
             <td><button type="button" class="btn btn-sm btn-danger" aria-label="Remove line" onclick="InvoicesPage.removeLine(${idx})">X</button></td>
         </tr>`;
@@ -1076,6 +1142,7 @@ const InvoicesPage = {
                 description: row.querySelector('.line-desc')?.value || '',
                 quantity: parseFloat(row.querySelector('.line-qty')?.value) || 1,
                 is_taxable: row.querySelector('.line-taxable') ? row.querySelector('.line-taxable').checked : null,
+                vat_code: typeof VatLine !== 'undefined' ? VatLine.value(row) : null,
                 rate: parseFloat(row.querySelector('.line-rate')?.value) || 0,
                 // a stored line job of another customer is dropped, so the
                 // save clears it (the server refuses one it is asked to keep)

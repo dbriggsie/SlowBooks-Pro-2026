@@ -776,6 +776,7 @@ def duplicate_invoice(
             cost_code_id=oline.cost_code_id,
             cost_type=oline.cost_type,
             is_taxable=cline.is_taxable,
+            vat_code=oline.vat_code,
             line_order=oline.line_order,
         )
         db.add(line)

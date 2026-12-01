@@ -41,9 +41,30 @@ class CreditMemoLineCreate(StrictModel):
     # on an invoice line; blank type takes the code's own.
     cost_code_id: Optional[int] = None
     cost_type: Optional[str] = None
+    # A UAE company's VAT code, as on an invoice line (vat_codes.py): given,
+    # it sets is_taxable; the line stores the code.
+    vat_code: Optional[str] = Field(None, max_length=2)
     line_order: int = 0
 
     _cost_type = field_validator("cost_type")(clean_line_cost_type)
+
+    @field_validator("vat_code", mode="before")
+    @classmethod
+    def _vat_code(cls, value):
+        from app.services.vat_codes import VatCodeError, normalize_vat_code
+
+        try:
+            return normalize_vat_code(value)
+        except VatCodeError as exc:
+            raise ValueError(str(exc)) from None
+
+    @model_validator(mode="after")
+    def _vat_code_sets_the_flag(self):
+        # A UAE line's VAT code decides whether the 5% applies to it, so the
+        # totals, the posting and the code always agree (vat_codes.py).
+        if self.vat_code:
+            self.is_taxable = self.vat_code == "SR"
+        return self
 
     @model_validator(mode="after")
     def _check_non_negative(self):
@@ -66,6 +87,7 @@ class CreditMemoLineResponse(BaseModel):
     job_id: Optional[int] = None
     cost_code_id: Optional[int] = None
     cost_type: Optional[str] = None
+    vat_code: Optional[str] = None
     line_order: int = 0
     model_config = {"from_attributes": True}
 

@@ -218,7 +218,7 @@ const SalesReceiptsPage = {
                 <table class="line-items-table">
                     <thead><tr>
                         <th scope="col">Item</th><th scope="col">Description</th>${SalesReceiptsPage.costCells() ? SalesCost.headHtml() : ''}<th scope="col" class="col-qty">Qty</th>
-                        <th scope="col" class="col-rate">Rate</th><th scope="col" title="Sales tax applies to this line">Tax</th><th scope="col" class="col-amount">Amount</th><th scope="col" class="col-actions"></th>
+                        <th scope="col" class="col-rate">Rate</th><th scope="col" title="Sales tax applies to this line">${typeof VatLine !== 'undefined' ? VatLine.header() : 'Tax'}</th><th scope="col" class="col-amount">Amount</th><th scope="col" class="col-actions"></th>
                     </tr></thead>
                     <tbody id="sr-lines">
                         ${sr.lines.map((l, i) => SalesReceiptsPage.lineRowHtml(i, l, items)).join('')}
@@ -386,7 +386,7 @@ const SalesReceiptsPage = {
             ${SalesReceiptsPage.costCells() ? SalesCost.cellHtml(line) : ''}
             <td><input class="line-qty" type="number" step="0.0001" value="${line.quantity || 1}" oninput="SalesReceiptsPage.recalc()">${SalesLines.onHandHtml(line.item_id, items)}</td>
             <td><input class="line-rate money" type="number" step="0.0001" min="0" value="${Number(line.rate) || 0}" oninput="SalesReceiptsPage.recalc()"></td>
-            <td style="text-align:center"><input type="checkbox" class="line-taxable" title="Sales tax applies to this line" ${TaxDefault.checked(line)} onchange="SalesReceiptsPage.recalc()"></td>
+            <td style="text-align:center">${typeof VatLine !== 'undefined' ? VatLine.cell(line, 'SalesReceiptsPage.recalc()') : `<input type="checkbox" class="line-taxable" title="Sales tax applies to this line" ${TaxDefault.checked(line)} onchange="SalesReceiptsPage.recalc()">`}</td>
             <td class="col-amount line-amount">${formatCurrency((line.quantity||1) * (line.rate||0))}</td>
             <td><button type="button" class="btn btn-sm btn-danger" aria-label="Remove line" onclick="SalesReceiptsPage.removeLine(${idx})">X</button></td>
         </tr>`;
@@ -436,6 +436,7 @@ const SalesReceiptsPage = {
                 description: row.querySelector('.line-desc')?.value || '',
                 quantity: parseFloat(row.querySelector('.line-qty')?.value) || 1,
                 is_taxable: row.querySelector('.line-taxable') ? row.querySelector('.line-taxable').checked : null,
+                vat_code: typeof VatLine !== 'undefined' ? VatLine.value(row) : null,
                 rate: parseFloat(row.querySelector('.line-rate')?.value) || 0,
                 ...(SalesReceiptsPage.costCells() ? SalesCost.fromRow(row, form) : {}),
                 line_order: i,

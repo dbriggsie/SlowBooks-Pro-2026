@@ -278,7 +278,20 @@ class InvoiceLine(Base):
     # owned-device repair is labor with no tax; the part on the same invoice
     # is taxed.
     is_taxable = Column(Boolean, nullable=False, default=True)
+    # A UAE company's VAT code (app/services/vat_codes.py): SR, ZR, EX or OS,
+    # always agreeing with is_taxable; NULL on a US company's books.
+    vat_code = Column(String(2), nullable=True)
     line_order = Column(Integer, default=0)
 
     invoice = relationship("Invoice", back_populates="lines")
     item = relationship("Item")
+
+
+@event.listens_for(InvoiceLine, "before_insert")
+@event.listens_for(InvoiceLine, "before_update")
+def _line_vat_code(_mapper, connection, target):
+    """A UAE company's line keeps the VAT code its taxable flag and its
+    customer say, whichever path made it (vat_codes.fill_line_vat_code)."""
+    from app.services.vat_codes import fill_line_vat_code
+
+    fill_line_vat_code(connection, target, Invoice.__table__, "invoice_id")

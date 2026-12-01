@@ -82,9 +82,31 @@ class InvoiceLineCreate(StrictModel):
     cost_type: Optional[str] = None
     # None = default from the item (its taxable flag) and the customer
     is_taxable: Optional[bool] = None
+    # A UAE company's VAT code: SR, ZR, EX or OS (app/services/vat_codes.py).
+    # Given, it sets is_taxable (SR is the only taxed one); left out, the
+    # line takes the code its flag and customer say when it is saved.
+    vat_code: Optional[str] = Field(None, max_length=2)
     line_order: int = 0
 
     _cost_type = field_validator("cost_type")(clean_line_cost_type)
+
+    @field_validator("vat_code", mode="before")
+    @classmethod
+    def _vat_code(cls, value):
+        from app.services.vat_codes import VatCodeError, normalize_vat_code
+
+        try:
+            return normalize_vat_code(value)
+        except VatCodeError as exc:
+            raise ValueError(str(exc)) from None
+
+    @model_validator(mode="after")
+    def _vat_code_sets_the_flag(self):
+        # A UAE line's VAT code decides whether the 5% applies to it, so the
+        # totals, the posting and the code always agree (vat_codes.py).
+        if self.vat_code:
+            self.is_taxable = self.vat_code == "SR"
+        return self
 
     @model_validator(mode="after")
     def _check_non_negative(self):
@@ -111,6 +133,7 @@ class InvoiceLineResponse(BaseModel):
     cost_code_id: Optional[int] = None
     cost_type: Optional[str] = None
     is_taxable: bool = True
+    vat_code: Optional[str] = None
     line_order: int
 
     model_config = {"from_attributes": True}

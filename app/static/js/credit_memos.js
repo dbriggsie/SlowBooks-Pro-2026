@@ -128,7 +128,7 @@ const CreditMemosPage = {
                 </div>
                 <h3 style="margin:12px 0 8px;font-size:14px;">Credit Lines</h3>
                 <table class="line-items-table">
-                    <thead><tr><th scope="col">Item</th><th scope="col">Description</th>${CreditMemosPage.lineClasses() ? Nonprofit.classHeadHtml() : ''}<th scope="col" class="col-qty">Qty</th><th scope="col" class="col-rate">Rate</th><th scope="col" title="Sales tax applies to this line">Tax</th><th scope="col" class="col-amount">Amount</th><th scope="col" class="col-actions"></th></tr></thead>
+                    <thead><tr><th scope="col">Item</th><th scope="col">Description</th>${CreditMemosPage.lineClasses() ? Nonprofit.classHeadHtml() : ''}<th scope="col" class="col-qty">Qty</th><th scope="col" class="col-rate">Rate</th><th scope="col" title="Sales tax applies to this line">${typeof VatLine !== 'undefined' ? VatLine.header() : 'Tax'}</th><th scope="col" class="col-amount">Amount</th><th scope="col" class="col-actions"></th></tr></thead>
                     <tbody id="cm-lines">${CreditMemosPage.lineRowHtml(0)}</tbody>
                 </table>
                 <button type="button" class="btn btn-sm btn-secondary" style="margin-top:8px;" onclick="CreditMemosPage.addLine()">+ Add Line</button>
@@ -181,7 +181,7 @@ const CreditMemosPage = {
                 ${CreditMemosPage.lineClasses() ? Nonprofit.classCellHtml('line-class', null) : ''}
                 <td><input class="line-qty" type="number" step="0.0001" value="1" oninput="CreditMemosPage.recalc()"></td>
                 <td><input class="line-rate money" type="number" step="0.0001" min="0" value="0" oninput="CreditMemosPage.recalc()"></td>
-                <td style="text-align:center"><input type="checkbox" class="line-taxable" title="Sales tax applies to this line" ${TaxDefault.checked()} onchange="CreditMemosPage.recalc()"></td>
+                <td style="text-align:center">${typeof VatLine !== 'undefined' ? VatLine.cell(null, 'CreditMemosPage.recalc()') : `<input type="checkbox" class="line-taxable" title="Sales tax applies to this line" ${TaxDefault.checked()} onchange="CreditMemosPage.recalc()">`}</td>
                 <td class="col-amount line-amount">$0.00</td>
                 <td><button type="button" class="btn btn-sm btn-danger" aria-label="Remove line" onclick="CreditMemosPage.removeLine(${idx})">X</button></td>
             </tr>`;
@@ -275,6 +275,12 @@ const CreditMemosPage = {
             row.querySelector('.line-rate').value = Number(l.rate);
             const tax = row.querySelector('.line-taxable');
             if (tax) tax.checked = taxed;
+            // a UAE line keeps the invoice line's VAT code
+            const vat = row.querySelector('.line-vat');
+            if (vat) {
+                vat.value = l.vat_code || (taxed ? 'SR' : vat.value);
+                vat.dataset.touched = '1';
+            }
             const cls = row.querySelector('select.line-class');
             if (cls && l.class_id) cls.value = String(l.class_id);
             // the form has no job or cost code cells: what the line carries
@@ -300,6 +306,7 @@ const CreditMemosPage = {
                 quantity: parseFloat(row.querySelector('.line-qty')?.value) || 1,
                 rate: parseFloat(row.querySelector('.line-rate')?.value) || 0,
                 is_taxable: row.querySelector('.line-taxable') ? row.querySelector('.line-taxable').checked : null,
+                vat_code: typeof VatLine !== 'undefined' ? VatLine.value(row) : null,
                 class_id: CreditMemosPage.lineClassFromRow(row),
                 ...CreditMemosPage.lineJobFromRow(row, form),
                 line_order: i,

@@ -199,7 +199,7 @@
             {#- a long last line: its end opens the group (W-187) #}
             {%- set cut = loop.last and not rl and long_last %}
             {%- set d_head, d_end = line_cut(line.description) if cut else (line.description or '', '') %}
-            {%- set untaxed %}{% if inv.tax_amount and not line.is_taxable and not nonprofit %} <span style="font-size:8px;color:#666;">(non-taxable)</span>{% endif %}{% endset %}
+            {%- set untaxed %}{% if is_uae(company) and line.vat_code %} <span class="vat-tag" style="font-size:8px;color:#666;">({{ vat_tag(line.vat_code) }})</span>{% elif inv.tax_amount and not line.is_taxable and not nonprofit %} <span style="font-size:8px;color:#666;">(non-taxable)</span>{% endif %}{% endset %}
             <tr{% if loop.index is even or cut %} class="{{ ['alt' if loop.index is even, 'row-head' if cut, 'joined' if d_end] | select | join(' ') }}"{% endif %}{% if cut %} data-last-line{% endif %}>
                 <td>{{ d_head | desc }}{% if not d_end %}{{ untaxed }}{% endif %}</td>
                 <td class="r">{{ line.quantity | qty }}</td>
@@ -233,8 +233,12 @@
             {# A line-less invoice's $0.00 subtotal and total would lead the block; its retainage lines carry it (#751). #}
             {% if not (lineless and not inv.total and not inv.tax_amount) %}
             <tr><td class="label">Subtotal</td><td class="r">{{ inv.subtotal | currency(cur) }}</td></tr>
+            {# A UAE tax invoice always says its VAT, nil on an export. #}
+            {% set uae_lines = inv.lines | selectattr('vat_code') | list if is_uae(company) else [] %}
             {% if inv.tax_amount and inv.tax_amount != 0 %}
             <tr><td class="label">{{ tax_word(company) }} ({{ inv.tax_rate | tax_percent }}%)</td><td class="r">{{ inv.tax_amount | currency(cur) }}</td></tr>
+            {% elif uae_lines %}
+            <tr><td class="label">VAT</td><td class="r">{{ 0 | currency(cur) }}</td></tr>
             {% endif %}
             <tr><td class="label grand">{% if kind == 'DonationReceipt' %}Contribution{% elif kind == 'Pledge' %}Pledge Amount{% else %}Total{% endif %}</td><td class="r grand">{{ inv.total | currency(cur) }}</td></tr>
             {% endif %}
@@ -265,7 +269,23 @@
             {% set exempt_note = tax_exempt_line(inv) %}{% if exempt_note %}
             <tr><td colspan="2" class="tax-exempt">{{ exempt_note }}</td></tr>
             {% endif %}
+            {# A UAE tax invoice in another currency: its VAT and total in AED
+               too, with the rate used (Executive Regulation art. 59). #}
+            {% if uae_lines and cur and inv.exchange_rate %}
+            <tr class="vat-aed"><td class="label">VAT in AED</td><td class="r">{{ ((inv.tax_amount or 0) * inv.exchange_rate) | currency('AED') }}</td></tr>
+            <tr class="vat-aed"><td class="label">Total in AED</td><td class="r">{{ ((inv.total or 0) * inv.exchange_rate) | currency('AED') }}</td></tr>
+            <tr class="vat-aed"><td colspan="2" class="tax-exempt">Exchange rate: 1 {{ cur }} = {{ '%.4f' | format(inv.exchange_rate | float) }} AED</td></tr>
+            {% endif %}
         </table>
+        {% if uae_lines %}
+        {% set summary = vat_summary(uae_lines) %}
+        {% if summary | length > 1 or summary[0].code != 'SR' %}
+        <table class="vat-summary" style="margin-top:8px; font-size:8.5pt;">
+            {% for row in summary %}<tr><td class="label">{{ row.label }}</td><td class="r">{{ row.amount | currency(cur) }}</td></tr>{% endfor %}
+        </table>
+        {% endif %}
+        {% for note in vat_notes(uae_lines) %}<div class="vat-note" style="margin-top:4px; font-size:8.5pt; font-style:italic; text-align:right; color:#333;">{{ note }}</div>{% endfor %}
+        {% endif %}
     </div>
 
     {% if kind == 'DonationReceipt' and irs is defined and irs %}

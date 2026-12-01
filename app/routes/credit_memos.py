@@ -234,6 +234,7 @@ def create_credit_memo(data: CreditMemoCreate, db: Session = Depends(get_db)):
                 job_id=line_data.job_id,
                 cost_code_id=line_data.cost_code_id,
                 cost_type=line_data.cost_type,
+                vat_code=line_data.vat_code,
                 line_order=i,
             )
         )

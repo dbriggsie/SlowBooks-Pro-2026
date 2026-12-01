@@ -130,7 +130,7 @@
             {%- set cut = loop.last and long_last %}
             {%- set d_head, d_end = line_cut(line.description or '') if cut else (line.description or '', '') %}
             <tr{% if loop.index is even or cut %} class="{{ ['alt' if loop.index is even, 'row-head' if cut, 'joined' if d_end] | select | join(' ') }}"{% endif %}{% if cut %} data-last-line{% endif %}>
-                <td>{{ d_head | desc }}</td>
+                <td>{{ d_head | desc }}{% if is_uae(company) and line.vat_code and not d_end %} <span class="vat-tag" style="font-size:8px;color:#666;">({{ vat_tag(line.vat_code) }})</span>{% endif %}</td>
                 <td class="r">{{ line.quantity | qty }}</td>
                 <td class="r">{{ line.rate | rate }}</td>
                 <td class="r">{{ line.amount | currency }}</td>
@@ -145,6 +145,8 @@
             <tr><td class="label">Subtotal</td><td class="r">{{ cm.subtotal | currency }}</td></tr>
             {% if cm.tax_amount and cm.tax_amount != 0 %}
             <tr><td class="label">{{ tax_word(company) }} ({{ cm.tax_rate | tax_percent }}%)</td><td class="r">{{ cm.tax_amount | currency }}</td></tr>
+            {% elif is_uae(company) and cm.lines | selectattr('vat_code') | list %}
+            <tr><td class="label">VAT</td><td class="r">{{ 0 | currency }}</td></tr>
             {% endif %}
             <tr><td class="label grand">Total Credit</td><td class="r grand">{{ cm.total | currency }}</td></tr>
             {% if cm.amount_applied and cm.amount_applied != 0 %}
