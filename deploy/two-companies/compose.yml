@@ -1,0 +1,210 @@
+# ============================================================================
+# SlowBooks Pro 2026 — two companies on one Linux server (Docker)
+#
+#   cd deploy/two-companies
+#   ./setup.sh                      # once: writes .env and the database cert
+#   docker compose up -d --build
+#
+# What runs:
+#
+#   caddy           ports 80 and 443; HTTPS certificates from Let's Encrypt;
+#                   US_DOMAIN -> slowbooks-us, UAE_DOMAIN -> slowbooks-uae
+#   slowbooks-us    the US LLC's books   (database slowbooks_us)
+#   slowbooks-uae   the UAE company's    (database slowbooks_uae)
+#   postgres        one server, one database per company, TLS on
+#   db-init         runs at every `up`, then exits: makes each company's own
+#                   database login and database, and keeps the passwords in
+#                   step with .env
+#
+# The two companies share nothing but the PostgreSQL server process. Each has
+# its own database login (which cannot connect to the other's database), its
+# own encryption and session secrets, its own users and roles, audit log,
+# uploads and backups. A sign-in to one is not a sign-in to the other.
+#
+# Every value comes from .env (setup.sh writes it). README.md in this folder
+# is the full guide: backups, updates, adding a third company.
+# ============================================================================
+
+name: slowbooks
+
+x-app: &app
+  build:
+    context: ../..
+    args:
+      SLOWBOOKS_COMMIT: "${SLOWBOOKS_COMMIT:-}"
+  image: slowbooks-pro:local
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+    db-init:
+      condition: service_completed_successfully
+  expose:
+    - "3001"
+  networks:
+    - books
+
+x-app-env: &app-env
+  APP_DEBUG: "false"
+  FORCE_HTTPS: "true"
+  HSTS_MAX_AGE: "${HSTS_MAX_AGE:-63072000}"
+  SESSION_IDLE_TIMEOUT_SECONDS: "${SESSION_IDLE_TIMEOUT_SECONDS:-14400}"
+  RATE_LIMIT_ENABLED: "1"
+  # Only Caddy (its fixed address below) may tell the app the client's real
+  # address and that the request came in over HTTPS.
+  FORWARDED_ALLOW_IPS: "${BOOKS_SUBNET_PREFIX:-172.31.250}.10"
+  # One worker per company: the sign-in rate limiter counts per worker, and
+  # one is plenty for a small office. See docs/tls-proxy-setup.md for more.
+  APP_WORKERS: "1"
+  APP_HOST: "0.0.0.0"
+  APP_PORT: "3001"
+  PGHOST: postgres
+  PGPORT: "5432"
+  SLOWBOOKS_UPDATE_CHECK: "${SLOWBOOKS_UPDATE_CHECK:-1}"
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    # The image refuses a key file the postgres user does not own; the copy
+    # made here at each start is, so the host needs no chown or sudo.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        mkdir -p /run/pgssl
+        cp /certs/server.crt /certs/server.key /run/pgssl/
+        chown -R postgres:postgres /run/pgssl
+        chmod 600 /run/pgssl/server.key
+        exec docker-entrypoint.sh "$$@"
+      - sh
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/run/pgssl/server.crt
+      - -c
+      - ssl_key_file=/run/pgssl/server.key
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - max_connections=100
+    environment:
+      # The administrator login: used only by db-init and by backup.sh.
+      # Neither company's app is given it.
+      POSTGRES_USER: "${POSTGRES_USER:-postgres}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?missing POSTGRES_PASSWORD; run ./setup.sh}"
+      POSTGRES_DB: postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./certs/postgres:/certs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - books
+    # Not published: only the containers on the books network reach it.
+
+  db-init:
+    image: postgres:17-alpine
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["sh", "/db-init.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: "${POSTGRES_USER:-postgres}"
+      PGPASSWORD: "${POSTGRES_PASSWORD}"
+      PGDATABASE: postgres
+      PGSSLMODE: require
+      COMPANIES: "us uae"
+      US_DB_NAME: "${US_DB_NAME:-slowbooks_us}"
+      US_DB_USER: "${US_DB_USER:-slowbooks_us}"
+      US_DB_PASSWORD: "${US_DB_PASSWORD:?missing US_DB_PASSWORD; run ./setup.sh}"
+      UAE_DB_NAME: "${UAE_DB_NAME:-slowbooks_uae}"
+      UAE_DB_USER: "${UAE_DB_USER:-slowbooks_uae}"
+      UAE_DB_PASSWORD: "${UAE_DB_PASSWORD:?missing UAE_DB_PASSWORD; run ./setup.sh}"
+    volumes:
+      - ./db-init.sh:/db-init.sh:ro
+    networks:
+      - books
+
+  slowbooks-us:
+    <<: *app
+    environment:
+      <<: *app-env
+      DATABASE_URL: "postgresql://${US_DB_USER:-slowbooks_us}:${US_DB_PASSWORD}@postgres:5432/${US_DB_NAME:-slowbooks_us}?sslmode=require"
+      PGUSER: "${US_DB_USER:-slowbooks_us}"
+      CORS_ALLOW_ORIGINS: "https://${US_DOMAIN:?missing US_DOMAIN; run ./setup.sh}"
+      PAYROLL_ENCRYPTION_SECRET: "${US_PAYROLL_ENCRYPTION_SECRET:?missing US_PAYROLL_ENCRYPTION_SECRET; run ./setup.sh}"
+      PAYROLL_ENCRYPTION_SECRET_PREV: "${US_PAYROLL_ENCRYPTION_SECRET_PREV:-}"
+      SESSION_SECRET_KEY: "${US_SESSION_SECRET_KEY:?missing US_SESSION_SECRET_KEY; run ./setup.sh}"
+      # A fresh database is seeded as a US company (the app's own default).
+      SLOWBOOKS_COUNTRY: "US"
+      # US payroll forms (W-2 / 940 / 941). Leave empty if you run no payroll.
+      EMPLOYER_EIN: "${US_EMPLOYER_EIN:-}"
+      EMPLOYER_STATE: "${US_EMPLOYER_STATE:-WA}"
+      SUTA_RATE: "${US_SUTA_RATE:-0.012}"
+    volumes:
+      - us_uploads:/app/app/static/uploads
+      - us_backups:/app/backups
+
+  slowbooks-uae:
+    <<: *app
+    environment:
+      <<: *app-env
+      DATABASE_URL: "postgresql://${UAE_DB_USER:-slowbooks_uae}:${UAE_DB_PASSWORD}@postgres:5432/${UAE_DB_NAME:-slowbooks_uae}?sslmode=require"
+      PGUSER: "${UAE_DB_USER:-slowbooks_uae}"
+      CORS_ALLOW_ORIGINS: "https://${UAE_DOMAIN:?missing UAE_DOMAIN; run ./setup.sh}"
+      PAYROLL_ENCRYPTION_SECRET: "${UAE_PAYROLL_ENCRYPTION_SECRET:?missing UAE_PAYROLL_ENCRYPTION_SECRET; run ./setup.sh}"
+      PAYROLL_ENCRYPTION_SECRET_PREV: "${UAE_PAYROLL_ENCRYPTION_SECRET_PREV:-}"
+      SESSION_SECRET_KEY: "${UAE_SESSION_SECRET_KEY:?missing UAE_SESSION_SECRET_KEY; run ./setup.sh}"
+      # A fresh database is seeded as a UAE company: AED home currency, the
+      # UAE chart of accounts, 5% VAT. Read only when the database is empty.
+      SLOWBOOKS_COUNTRY: "AE"
+    volumes:
+      - uae_uploads:/app/app/static/uploads
+      - uae_backups:/app/backups
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - slowbooks-us
+      - slowbooks-uae
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      US_DOMAIN: "${US_DOMAIN}"
+      UAE_DOMAIN: "${UAE_DOMAIN}"
+      CADDY_TLS: "${CADDY_TLS:-}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      books:
+        # fixed, so FORWARDED_ALLOW_IPS can name it
+        ipv4_address: "${BOOKS_SUBNET_PREFIX:-172.31.250}.10"
+
+networks:
+  books:
+    ipam:
+      config:
+        - subnet: "${BOOKS_SUBNET_PREFIX:-172.31.250}.0/24"
+
+volumes:
+  postgres_data:
+  us_uploads:
+  us_backups:
+  uae_uploads:
+  uae_backups:
+  caddy_data:
+  caddy_config:

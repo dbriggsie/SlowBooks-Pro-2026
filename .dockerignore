@@ -1,5 +1,7 @@
 .git
 .github
+# server deployment kits: their .env, certificates and dumps never go in the image
+deploy/
 .claude
 .env
 .env.*

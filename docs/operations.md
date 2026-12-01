@@ -245,6 +245,11 @@ without `--createdb` gets it with
 `sudo -u postgres psql -c "ALTER ROLE bookkeeper CREATEDB"` (on macOS,
 `psql postgres -c "ALTER ROLE bookkeeper CREATEDB"`).
 
+**Two or more companies on one Linux server, each at its own HTTPS address:**
+[deploy/two-companies/](../deploy/two-companies/README.md) is a ready-made
+setup: one PostgreSQL, one container per company with its own database login
+and secrets, and Caddy for the certificates. It replaces the steps below.
+
 **Companies → + New Company** on a server install creates the new company as
 its own PostgreSQL database, migrated and seeded, and lists it under Company
 Files. Nothing serves it until a server points at it. Two ways:

@@ -7,6 +7,10 @@ hour, and nothing in it is specific to SlowBooks except the last section.
 Read the two-sentence licence note first, then the list of what the desktop
 build is not for.
 
+More than one company (a US and a UAE company, say), each at its own
+address on the same server: [deploy/two-companies/](../deploy/two-companies/README.md)
+does it in one compose file, with Caddy included.
+
 ## Before you start
 
 **Whose books.** LICENSE section 2 lets you run SlowBooks on a server for

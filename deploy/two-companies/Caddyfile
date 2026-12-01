@@ -1,0 +1,24 @@
+# One site per company. Caddy fetches and renews each HTTPS certificate itself
+# (Let's Encrypt), so both names must already point at this server's address
+# in DNS, and ports 80 and 443 must be open, before the first `up`.
+#
+# CADDY_TLS is empty in production. For a trial without real DNS, set
+# CADDY_TLS="tls internal" in .env: Caddy then signs its own certificate and
+# the browser warns once.
+
+(books) {
+	{$CADDY_TLS}
+	encode gzip
+	# No body-size cap here: the app sets its own per upload, and a backup
+	# restore can be larger than any fixed number chosen here.
+}
+
+{$US_DOMAIN} {
+	import books
+	reverse_proxy slowbooks-us:3001
+}
+
+{$UAE_DOMAIN} {
+	import books
+	reverse_proxy slowbooks-uae:3001
+}
