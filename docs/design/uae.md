@@ -45,6 +45,56 @@ form hard-codes a country.
 - **Tax invoice basics**: the title, the supplier's and the customer's TRN,
   the company's country, VAT on the totals line.
 
+## The typical UAE service company
+
+The shape these notes are built for, from a real one: VAT-registered, on the
+mainland of one emirate, selling services mostly to businesses outside the
+UAE (EU, UK, US), billed in USD (sometimes EUR or GBP) and paid by wire into a
+**USD bank account**, with an **AED bank account** beside it for local costs.
+Everything here stays general: nothing assumes one emirate, mainland or free
+zone, or a particular company.
+
+What that company needs, in order:
+
+1. **Zero-rated exports of services.** Most of its sales are services to a
+   business outside the UAE: zero-rated (VAT Decree-Law art. 31) when the
+   recipient has no place of residence in the UAE and the service is not
+   tied to real estate or goods in the UAE. The invoice is still a tax
+   invoice, at 0%, and the sale goes in box 4 of the return, not box 1.
+   Today an untaxed line cannot say whether it is zero-rated, exempt or out
+   of scope: the VAT engine (phase 3) is what tells them apart.
+2. **The AED figures on a foreign-currency tax invoice**: the VAT amount (and
+   the total) in AED with the exchange rate used, beside the USD amounts.
+3. **Foreign-currency bank accounts** (below).
+4. **Reverse charge on imported services** (software subscriptions, foreign
+   contractors): boxes 3 and 10.
+
+## Foreign-currency bank accounts (a general feature)
+
+Today the general ledger is single-currency (`currency.py`): documents carry
+their own currency and rate, and a payment settles at its own rate with the
+realized gain or loss on 6999. **A bank account has no currency.** For a USD
+account on AED books that means:
+
+- its balance shows only in AED, so it cannot be checked against the bank's
+  USD statement, and reconciliation is impossible;
+- a statement or feed imported in USD would be booked as if the figures were
+  AED (3.67 times too small);
+- a conversion between the USD and the AED account has no form that records
+  both amounts at the bank's actual rate;
+- a wire that arrives short of the invoice (intermediary bank fees) needs the
+  difference posted to bank charges in the payment itself.
+
+What it needs: a currency on a bank (and credit-card) account; the register,
+reconciliation, imports and feeds in that currency, with the AED amount on
+every ledger line beside it; a transfer between accounts in two currencies at
+the rate the bank applied; receive-payment with a bank fee line; and a
+period-end revaluation of foreign balances (near nil for USD under the peg,
+real for EUR and GBP).
+
+None of this is UAE-specific: a US company with a EUR account needs the same.
+Like the tax-code engine, build it as a general feature first.
+
 ## Phase 3 — the VAT engine (the large piece)
 
 Today a document carries one tax rate, and tax on a purchase is added to its
@@ -64,7 +114,12 @@ needs:
    net nil when fully recoverable, and reports both on the return.
 4. **The emirate of each sale** on the document (the supplier's establishment
    for most supplies), for boxes 1a–1g.
-5. **Tax invoice rules (Executive Regulation art. 59)**: date of supply when
+5. **Designated zones.** A company in a free zone the Cabinet has made a
+   designated zone treats some supplies of goods as outside the UAE. A setting
+   on the company (and on a contact) that marks it as in one, read by the VAT
+   codes for goods; services are unaffected. A mainland company leaves it
+   off.
+6. **Tax invoice rules (Executive Regulation art. 59)**: date of supply when
    it differs from the date of issue; per line the VAT rate and amount; the
    VAT total in AED with the exchange rate when the invoice is in another
    currency; a simplified tax invoice for retail or under AED 10,000.
