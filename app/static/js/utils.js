@@ -44,6 +44,13 @@ function regionField(id, name, value, profile, extra = '') {
         `<option value="${escapeHtml(r)}" ${r === current ? 'selected' : ''}>${escapeHtml(r || '(choose)')}</option>`).join('')}</select>`;
 }
 
+// What a sales form calls its tax: VAT on a UAE company's books, Tax on a
+// US company's (the words the printed documents use, tax_word in Python).
+function taxWord() {
+    const cp = (typeof App !== 'undefined' && App.settings && App.settings.country_profile) || {};
+    return cp.country === 'AE' ? 'VAT' : 'Tax';
+}
+
 // The country a new contact's address starts in: the company's own (a UAE
 // company's customers are mostly in the UAE), "US" as it always was.
 function homeCountry() {
@@ -2167,8 +2174,9 @@ const TaxExempt = {
 
     // The header switch, named tax_exempt; `onchange` is the form's recalc.
     switchHtml(on, onchange) {
-        return `<div class="form-group"><label>Sales tax</label>
-            <label style="font-weight:normal;"><input type="checkbox" name="tax_exempt" title="${TaxExempt.SWITCH_TITLE}" ${on ? 'checked' : ''} onchange="${onchange}"> Sales tax exempt</label></div>`;
+        const word = (typeof taxWord === 'function' && taxWord() === 'VAT') ? 'VAT' : 'Sales tax';
+        return `<div class="form-group"><label>${word}</label>
+            <label style="font-weight:normal;"><input type="checkbox" name="tax_exempt" title="${TaxExempt.SWITCH_TITLE}" ${on ? 'checked' : ''} onchange="${onchange}"> ${word} exempt</label></div>`;
     },
 
     // Whether the job picked in `select` is exempt (its option's data-taxable).

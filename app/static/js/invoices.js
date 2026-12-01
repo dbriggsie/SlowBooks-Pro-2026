@@ -215,7 +215,8 @@ window.TaxDefault = TaxDefault;
 // nobody has chosen a code for follows the customer: zero-rated for one
 // abroad (an export), standard rated in the UAE. A US company sees the box.
 const VatLine = {
-    CODES: [['SR', '5%'], ['ZR', '0% (zero-rated)'], ['EX', 'Exempt'], ['OS', 'Out of scope']],
+    // short, to fit the column; the select's title says the long names
+    CODES: [['SR', '5%'], ['ZR', '0%'], ['EX', 'Exempt'], ['OS', 'Out of scope']],
     on() {
         const s = (typeof App !== 'undefined' && App && App.settings) || {};
         return !!(s.country_profile && s.country_profile.country === 'AE');
@@ -233,7 +234,7 @@ const VatLine = {
         const chosen = line && line.vat_code ? ' data-touched="1"' : '';
         const opts = VatLine.CODES.map(([v, label]) =>
             `<option value="${v}" ${v === code ? 'selected' : ''}>${label}</option>`).join('');
-        return `<select class="line-vat" aria-label="VAT on this line"${chosen} onchange="this.dataset.touched='1'; VatLine.toBox(this); ${recalc}">${opts}</select>`
+        return `<select class="line-vat" aria-label="VAT on this line" title="5% standard rated; 0% zero-rated (an export); Exempt; Out of scope"${chosen} onchange="this.dataset.touched='1'; VatLine.toBox(this); ${recalc}">${opts}</select>`
             + `<input type="checkbox" class="line-taxable" hidden tabindex="-1" aria-hidden="true" ${code === 'SR' ? 'checked' : ''}>`;
     },
     toBox(select) {
@@ -911,7 +912,7 @@ const InvoicesPage = {
                         <input name="po_number" value="${escapeHtml(inv.po_number || '')}"></div>
                     ${classGroup}${jobGroup}${TaxExempt.switchHtml(!!inv.tax_exempt, 'InvoicesPage.recalc()')}${pledgeGroup}
                     ${currencyFormGroupsHtml(inv.currency, inv.exchange_rate)}
-                    <div class="form-group"><label>Tax Rate (%)</label>
+                    <div class="form-group"><label>${typeof taxWord === 'function' ? taxWord() : 'Tax'} Rate (%)</label>
                         <input name="tax_rate" type="number" step="0.0001" value="${+((inv.tax_rate || 0) * 100).toFixed(4)}"
                             oninput="InvoicesPage.recalc()">
                         ${InvoicesPage._keptTax != null ? `<div class="hint" id="inv-kept-tax">Tax stays at ${formatCurrency(InvoicesPage._keptTax)}, the amount it came in with. Enter a rate to work it out instead, or untick Tax on the lines for none.</div>` : ''}</div>
@@ -929,7 +930,7 @@ const InvoicesPage = {
                 <button type="button" class="btn btn-sm btn-secondary" style="margin-top:8px;" onclick="InvoicesPage.addLine()">+ Add Line</button>
                 <div class="invoice-totals" id="inv-totals">
                     <div class="total-row"><span class="label">Subtotal</span><span class="value" id="inv-subtotal">$0.00</span></div>
-                    <div class="total-row"><span class="label">Tax</span><span class="value" id="inv-tax">$0.00</span></div>
+                    <div class="total-row"><span class="label">${typeof taxWord === 'function' ? taxWord() : 'Tax'}</span><span class="value" id="inv-tax">$0.00</span></div>
                     <div class="total-row grand-total"><span class="label">Total</span><span class="value" id="inv-total">$0.00</span></div>
                 </div>
                 ${messages.length ? `<div class="form-group" style="margin-top:12px;"><label>Message</label>

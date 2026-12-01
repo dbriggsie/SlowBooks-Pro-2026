@@ -202,7 +202,7 @@ const SalesReceiptsPage = {
                             <option value=""${undeposited ? ' data-choice' : ''}>${blankDeposit}</option>${bankOpts}</select></div>
                     ${classGroup}${jobGroup}${TaxExempt.switchHtml(false, 'SalesReceiptsPage.recalc()')}
                     ${currencyFormGroupsHtml(null, null)}
-                    <div class="form-group"><label>Tax Rate (%)</label>
+                    <div class="form-group"><label>${typeof taxWord === 'function' ? taxWord() : 'Tax'} Rate (%)</label>
                         <input name="tax_rate" type="number" step="0.0001" value="${+((sr.tax_rate || 0) * 100).toFixed(4)}"
                             oninput="SalesReceiptsPage.recalc()"></div>
                     ${Terms.isNonprofit() ? `
@@ -227,7 +227,7 @@ const SalesReceiptsPage = {
                 <button type="button" class="btn btn-sm btn-secondary" style="margin-top:8px;" onclick="SalesReceiptsPage.addLine()">+ Add Line</button>
                 <div class="invoice-totals" id="sr-totals">
                     <div class="total-row"><span class="label">Subtotal</span><span class="value" id="sr-subtotal">$0.00</span></div>
-                    <div class="total-row"><span class="label">Tax</span><span class="value" id="sr-tax">$0.00</span></div>
+                    <div class="total-row"><span class="label">${typeof taxWord === 'function' ? taxWord() : 'Tax'}</span><span class="value" id="sr-tax">$0.00</span></div>
                     <div class="total-row grand-total"><span class="label">Total Received</span><span class="value" id="sr-total">$0.00</span></div>
                 </div>
                 <div class="form-group" style="margin-top:12px;"><label>Notes</label>

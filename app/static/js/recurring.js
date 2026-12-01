@@ -118,7 +118,7 @@ const RecurringPage = {
                 <button type="button" class="btn btn-sm btn-secondary" style="margin-top:8px;" onclick="RecurringPage.addLine()">+ Add Line</button>
                 <div class="invoice-totals" id="rec-totals">
                     <div class="total-row"><span class="label">Subtotal</span><span class="value" id="rec-subtotal">$0.00</span></div>
-                    <div class="total-row"><span class="label">Tax</span><span class="value" id="rec-tax">$0.00</span></div>
+                    <div class="total-row"><span class="label">${typeof taxWord === 'function' ? taxWord() : 'Tax'}</span><span class="value" id="rec-tax">$0.00</span></div>
                     <div class="total-row grand-total"><span class="label">Each ${T('Invoice')}</span><span class="value" id="rec-total">$0.00</span></div>
                 </div>
                 <div class="form-group" style="margin-top:12px;"><label>Notes</label>
