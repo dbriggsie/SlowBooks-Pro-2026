@@ -566,6 +566,8 @@ const SettingsPage = {
                         { name: 'Taxed as', id: 'llc-tax-election-help', hidden: s.entity_type !== 'llc', text: 'How this LLC is taxed. A single-member LLC taxed as a sole proprietor files Schedule C; the others file a partnership or corporate return.' },
                         { name: 'Use account numbers', id: 'use-account-numbers-help', text: 'On, the chart has a Number column, accounts list by number, and every picker and report names an account "6100 - Name". Off, for a business that does not number its accounts: the number is left off the chart, the pickers, the reports and the PDFs, accounts list by name within their type, and an imported account without a number stays without one. A number is optional either way; an account keeps the number it has.' },
                         { name: 'First month of fiscal year', id: 'fiscal-year-start-month-help', text: "Reports' This/Last Fiscal Year presets, the dashboard's profit and nonprofit mode's year to date follow it. Payroll forms stay on the calendar year." },
+                        cp.country === 'AE' ? { name: 'TRN', id: 'settings-company-tax-id-help', text: 'Your Tax Registration Number from EmaraTax, 15 digits. It prints on every tax invoice and tax credit note; until it is set, invoices print as plain invoices.' } : null,
+                        cp.country === 'AE' ? { name: 'Country', id: 'settings-company-country-help', text: 'Set when these books were created; it decides the chart of accounts, the home currency and the tax rules, and cannot be changed.' } : null,
                     ])}</div>
                     <div class="form-grid">
                         <div class="form-group full-width"><label>Company Name *</label>
@@ -579,7 +581,7 @@ const SettingsPage = {
                         <div class="form-group"><label>City</label>
                             <input name="company_city" value="${escapeHtml(s.company_city || '')}"></div>
                         <div class="form-group"><label for="settings-company-state">${escapeHtml(cp.state_label || 'State')}</label>
-                            ${regionField('settings-company-state', 'company_state', s.company_state, cp)}</div>
+                            ${(typeof regionField === 'function') ? regionField('settings-company-state', 'company_state', s.company_state, cp) : `<input id="settings-company-state" name="company_state" value="${escapeHtml(s.company_state || '')}">`}</div>
                         <div class="form-group"><label for="settings-company-zip">${escapeHtml(cp.zip_label || 'ZIP')}</label>
                             <input id="settings-company-zip" name="company_zip" value="${escapeHtml(s.company_zip || '')}"></div>
                         <div class="form-group"><label>Phone</label>
@@ -589,11 +591,9 @@ const SettingsPage = {
                         <div class="form-group"><label>Website</label>
                             <input name="company_website" value="${escapeHtml(s.company_website || '')}"></div>
                         <div class="form-group"><label for="settings-company-tax-id">${escapeHtml(cp.tax_id_label || 'Tax ID / EIN')}</label>
-                            <input id="settings-company-tax-id" name="company_tax_id" value="${escapeHtml(s.company_tax_id || '')}"${cp.country === 'AE' ? ' inputmode="numeric" maxlength="20" placeholder="15 digits" aria-describedby="settings-company-tax-id-hint"' : ''}>
-                            ${cp.country === 'AE' ? '<div id="settings-company-tax-id-hint" class="form-hint" style="font-size:11px;color:var(--text-muted);">Your Tax Registration Number from EmaraTax. It prints on every tax invoice.</div>' : ''}</div>
-                        <div class="form-group"><label for="settings-company-country">Country</label>
-                            <input id="settings-company-country" value="${escapeHtml(cp.country_name || 'United States')}" readonly aria-describedby="settings-company-country-hint">
-                            <div id="settings-company-country-hint" class="form-hint" style="font-size:11px;color:var(--text-muted);">Set when these books were created; it decides the chart, the currency and the tax rules.</div></div>
+                            <input id="settings-company-tax-id" name="company_tax_id" value="${escapeHtml(s.company_tax_id || '')}"${cp.country === 'AE' ? ' inputmode="numeric" maxlength="20" placeholder="15 digits" aria-describedby="settings-company-tax-id-help"' : ''}></div>
+                        ${cp.country === 'AE' ? `<div class="form-group"><label for="settings-company-country">Country</label>
+                            <input id="settings-company-country" value="${escapeHtml(cp.country_name || '')}" readonly aria-describedby="settings-company-country-help"></div>` : ''}
                         ${s.company_type === 'construction' ? `<div class="form-group"><label for="company-license">Contractor license #</label>
                             <input id="company-license" name="company_license" aria-describedby="company-license-help" value="${escapeHtml(s.company_license || '')}"></div>
                         <div class="form-group full-width"><label for="estimate-terms">Default estimate terms, inclusions and exclusions</label>

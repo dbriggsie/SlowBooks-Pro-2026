@@ -366,7 +366,7 @@ const VendorsPage = {
         // power company is not reportable); marking a vendor a Sub turns it
         // on — see toggleSubFields (#431).
         let v = { name:'', company:'', email:'', phone:'', fax:'', website:'',
-            address1:'', address2:'', city:'', state:'', zip:'', country:homeCountry(),
+            address1:'', address2:'', city:'', state:'', zip:'', country:(typeof homeCountry === 'function' ? homeCountry() : 'US'),
             terms:'Net 30', tax_id:'', account_number:'', default_expense_account_id:'',
             is_1099_vendor:false, vendor_1099_type:'', w9_on_file:false,
             vendor_type:'', license_number:'', coi_carrier:'', coi_policy_number:'', coi_expires:'',
@@ -382,7 +382,7 @@ const VendorsPage = {
             PurchaseAccounts.filter(accounts, v.default_expense_account_id), v.default_expense_account_id);
 
         // TRN and emirate words on a UAE company's books
-        const cw = contactCountryWords();
+        const cw = typeof contactCountryWords === 'function' ? contactCountryWords() : { uae: false, stateLabel: 'State / County', zipLabel: 'ZIP / Postcode', taxIdLabel: 'Tax ID', regionList: '', regionAttr: '', taxIdAttr: '' };
         openModal(id ? 'Edit Vendor' : 'New Vendor', `
             <form id="vendor-form" onsubmit="VendorsPage.save(event, ${id})">
                 <div class="form-grid">
@@ -412,7 +412,7 @@ const VendorsPage = {
                     <div class="form-group"><label>${cw.zipLabel}</label>
                         <input name="zip" value="${escapeHtml(v.zip || '')}"></div>
                     <div class="form-group"><label>Country</label>
-                        <select name="country">${countryOptions(v.country || homeCountry())}</select></div>
+                        <select name="country">${countryOptions(v.country || (typeof homeCountry === 'function' ? homeCountry() : 'US'))}</select></div>
                 </div>
                 <div class="form-grid" style="margin-top:16px;">
                     <div class="form-group"><label>Terms</label>

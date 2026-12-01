@@ -411,8 +411,8 @@ const CustomersPage = {
 
     async showForm(id = null) {
         let c = { name: '', company: '', email: '', phone: '', mobile: '', fax: '', website: '',
-            bill_address1: '', bill_address2: '', bill_city: '', bill_state: '', bill_zip: '', bill_country: homeCountry(),
-            ship_address1: '', ship_address2: '', ship_city: '', ship_state: '', ship_zip: '', ship_country: homeCountry(),
+            bill_address1: '', bill_address2: '', bill_city: '', bill_state: '', bill_zip: '', bill_country: (typeof homeCountry === 'function' ? homeCountry() : 'US'),
+            ship_address1: '', ship_address2: '', ship_city: '', ship_state: '', ship_zip: '', ship_country: (typeof homeCountry === 'function' ? homeCountry() : 'US'),
             terms: 'Net 30', credit_limit: '', tax_id: '', is_taxable: true, is_active: true, notes: '' };
         if (id) {
             c = await API.get(`/customers/${id}`);
@@ -451,7 +451,7 @@ const CustomersPage = {
 
         const title = id ? `Edit ${T('Customer')}` : T('New Customer');
         // TRN and emirate words on a UAE company's books
-        const cw = contactCountryWords();
+        const cw = typeof contactCountryWords === 'function' ? contactCountryWords() : { uae: false, stateLabel: 'State / County', zipLabel: 'ZIP / Postcode', taxIdLabel: 'Tax ID', regionList: '', regionAttr: '', taxIdAttr: '' };
         openModal(title, `
             <form id="customer-form" onsubmit="CustomersPage.save(event, ${id})">
                 <div class="form-grid">
@@ -487,7 +487,7 @@ const CustomersPage = {
                     <div class="form-group"><label>${cw.zipLabel}</label>
                         <input name="bill_zip" value="${escapeHtml(c.bill_zip || '')}"></div>
                     <div class="form-group"><label>Country</label>
-                        <select name="bill_country">${countryOptions(c.bill_country || homeCountry())}</select></div>
+                        <select name="bill_country">${countryOptions(c.bill_country || (typeof homeCountry === 'function' ? homeCountry() : 'US'))}</select></div>
                 </div>
                 <h3 id="cust-ship-heading" style="margin:16px 0 8px; font-size:14px; color:var(--gray-600);">Shipping Address</h3>
                 <div class="form-grid" role="group" aria-labelledby="cust-ship-heading">
@@ -502,7 +502,7 @@ const CustomersPage = {
                     <div class="form-group"><label>${cw.zipLabel}</label>
                         <input name="ship_zip" value="${escapeHtml(c.ship_zip || '')}"></div>
                     <div class="form-group"><label>Country</label>
-                        <select name="ship_country">${countryOptions(c.ship_country || homeCountry())}</select></div>
+                        <select name="ship_country">${countryOptions(c.ship_country || (typeof homeCountry === 'function' ? homeCountry() : 'US'))}</select></div>
                 </div>
                 ${parentHtml}
                 <div class="form-grid" style="margin-top:16px;">
