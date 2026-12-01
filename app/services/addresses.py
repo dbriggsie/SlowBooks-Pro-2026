@@ -84,7 +84,15 @@ def city_line(city, state, zip_code) -> str:
     """The line under the street: "Port Alder, OR 97000"; without a state or
     ZIP just "Port Alder"; with no city, "OR 97000"."""
     city = (city or "").strip()
-    region = " ".join(p for p in ((state or "").strip(), (zip_code or "").strip()) if p)
+    state = (state or "").strip()
+    # An emirate of the same name as its city ("Dubai, Dubai") says it once;
+    # only the seven emirates, so a US "New York, New York" is unchanged.
+    if state and city and state.casefold() == str(city).strip().casefold():
+        from app.services.country import EMIRATE_NAMES
+
+        if state in EMIRATE_NAMES:
+            state = ""
+    region = " ".join(p for p in (state, (zip_code or "").strip()) if p)
     if city and region:
         return f"{city}, {region}"
     return city or region

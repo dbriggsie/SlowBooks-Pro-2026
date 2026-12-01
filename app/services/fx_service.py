@@ -84,6 +84,9 @@ def get_rate(from_code: str, to_code: str) -> dict:
             "error": None,
         }
 
+    if "AED" in (f, t):
+        return _via_aed_peg(f, t)
+
     direct = _fetch_direct(f, t)
     if direct:
         return {
@@ -115,4 +118,38 @@ def get_rate(from_code: str, to_code: str) -> dict:
         "observation_date": None,
         "source": None,
         "error": "rate unavailable",
+    }
+
+
+def _via_aed_peg(f: str, t: str) -> dict:
+    """A rate with the UAE dirham on one side. The Bank of Canada publishes no
+    AED series, but the dirham is pegged to the US dollar (1 USD = 3.6725
+    AED, Central Bank of the UAE, since 1997): USD/AED is the peg itself,
+    and any other currency goes through USD, its USD leg from the feed."""
+    from app.services.country import AED_PER_USD
+
+    if {f, t} == {"AED", "USD"}:
+        rate = AED_PER_USD if f == "USD" else (Decimal("1") / AED_PER_USD)
+        return {
+            "rate": rate.quantize(Decimal("0.00000001")),
+            "observation_date": None,
+            "source": "aed-usd-peg",
+            "error": None,
+        }
+    other, other_is_from = (f, True) if t == "AED" else (t, False)
+    leg = get_rate(other, "USD")  # USD per one unit of the other currency
+    if not leg.get("rate"):
+        return {
+            "rate": None,
+            "observation_date": None,
+            "source": None,
+            "error": "rate unavailable",
+        }
+    aed_per_other = leg["rate"] * AED_PER_USD
+    rate = aed_per_other if other_is_from else (Decimal("1") / aed_per_other)
+    return {
+        "rate": rate.quantize(Decimal("0.00000001")),
+        "observation_date": leg["observation_date"],
+        "source": f"aed-usd-peg+{leg['source']}",
+        "error": None,
     }

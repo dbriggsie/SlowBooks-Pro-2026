@@ -80,12 +80,15 @@
                 {% if company.company_address2 %}{{ company.company_address2 }}<br>{% endif %}
                 {% set company_city = city_line(company.company_city, company.company_state, company.company_zip) %}
                 {% if company_city %}{{ company_city }}<br>{% endif %}
+                {% if is_uae(company) %}United Arab Emirates<br>{% endif %}
                 {% if company.company_phone %}{{ company.company_phone }}<br>{% endif %}
                 {% if company.company_email %}{{ company.company_email }}{% endif %}
+                {% if is_uae(company) and company.company_tax_id %}<div class="trn">TRN: {{ company.company_tax_id }}</div>{% endif %}
             </div>
         </div>
         <div class="doc-title">
-            <h1>CREDIT MEMO</h1>
+            {# A VAT-registered UAE supplier's credit note is a TAX CREDIT NOTE. #}
+            <h1>{% if is_uae(company) and company.company_tax_id %}TAX CREDIT NOTE{% else %}CREDIT MEMO{% endif %}</h1>
             <div class="doc-number">#{{ cm.memo_number }}{% if cm.status.value == 'void' %} · <span class="void">VOID</span>{% endif %}</div>
             <table class="meta-table">
                 <tr><th scope="row">Date:</th><td>{{ cm.date | fdate }}</td></tr>
@@ -106,6 +109,7 @@
                 {% set bill_city = city_line(customer.bill_city, customer.bill_state, customer.bill_zip) %}
                 {% if bill_city %}{{ bill_city }}<br>{% endif %}
                 {% if customer.bill_address1 or bill_city %}{% set bill_country = country_line(customer.bill_country) %}{% if bill_country %}{{ bill_country }}{% endif %}{% endif %}
+                {% if is_uae(company) and customer.tax_id %}<div class="trn">TRN: {{ customer.tax_id }}</div>{% endif %}
                 {% endif %}
             </div>
         </div>
@@ -140,7 +144,7 @@
         <table>
             <tr><td class="label">Subtotal</td><td class="r">{{ cm.subtotal | currency }}</td></tr>
             {% if cm.tax_amount and cm.tax_amount != 0 %}
-            <tr><td class="label">Tax ({{ cm.tax_rate | tax_percent }}%)</td><td class="r">{{ cm.tax_amount | currency }}</td></tr>
+            <tr><td class="label">{{ tax_word(company) }} ({{ cm.tax_rate | tax_percent }}%)</td><td class="r">{{ cm.tax_amount | currency }}</td></tr>
             {% endif %}
             <tr><td class="label grand">Total Credit</td><td class="r grand">{{ cm.total | currency }}</td></tr>
             {% if cm.amount_applied and cm.amount_applied != 0 %}

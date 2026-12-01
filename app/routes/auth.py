@@ -887,6 +887,14 @@ def setup(
             )
     if to_store.get("entity_type") != "llc":
         to_store.pop("llc_tax_election", None)
+    # A UAE company (seeded so, app/services/country.py): its TRN and
+    # emirate are checked and stored as the FTA writes them.
+    from app.services.country import clean_company_fields, company_country
+    from app.services.settings_service import get_all_settings as _all_settings
+
+    problems = clean_company_fields(company_country(_all_settings(db)), to_store)
+    if problems:
+        raise HTTPException(status_code=422, detail=" ".join(problems))
     for key, value in to_store.items():
         set_setting(db, key, value)
     if "entity_type" in to_store:

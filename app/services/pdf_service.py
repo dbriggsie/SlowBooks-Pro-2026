@@ -509,10 +509,26 @@ def _write_pdf(html_str: str) -> bytes:
         return doc.write_pdf()
 
 
+# The home currency's ISO code while a document renders, when it is not the
+# US dollar ("AED" for a UAE company): an amount that names no currency of
+# its own prints with it ("AED 1,234.50"), never with a dollar sign. Empty,
+# the default, prints dollars as always. Set by _render from the settings.
+_HOME_CODE: ContextVar[str] = ContextVar("_sb_pdf_home_code", default="")
+
+
+def home_code_of(company_settings: dict | None) -> str:
+    """The code an amount in the home currency prints with: "" for dollars."""
+    home = str((company_settings or {}).get("home_currency") or "USD").strip().upper()
+    return "" if home == "USD" else home
+
+
 def _money(body: str, negative: bool, code=None) -> str:
     """An amount's digits with its sign and currency: "-$10.00", the minus
     before the dollar sign (a discount line printed "$-10.00"), or with an
-    ISO `code` "EUR -10.00". An amount that rounds to nothing has no sign."""
+    ISO `code` "EUR -10.00". An amount that rounds to nothing has no sign.
+    With no `code`, a company kept in another home currency prints its code
+    ("AED 10.00"), not a dollar sign."""
+    code = code or _HOME_CODE.get()
     sign = "-" if negative and body.strip("0.,") else ""
     return f"{code} {sign}{body}" if code else f"{sign}${body}"
 
@@ -1184,6 +1200,14 @@ _jinja_env.globals["document_currency_code"] = document_currency_code
 from app.services.addresses import city_line, country_line  # noqa: E402
 
 _jinja_env.globals["city_line"] = city_line
+from app.services import country as _country  # noqa: E402
+
+# A UAE company's documents (app/services/country.py): "TAX INVOICE" once it
+# has a TRN, both parties' TRNs, and VAT where a US company's say Tax.
+_jinja_env.globals["is_uae"] = _country.is_uae
+_jinja_env.globals["tax_word"] = lambda company: (
+    "VAT" if _country.is_uae(company) else "Tax"
+)
 _jinja_env.globals["country_line"] = country_line
 
 # Templates may call terms('Invoice'); a direct render without company
@@ -1226,7 +1250,18 @@ def paper_size_of(company_settings: dict) -> str:
 
 def _render(template_name: str, company_settings: dict, **context) -> str:
     """Render a template with the company settings and its vocabulary
-    (``terms('Invoice')`` in a template reads Pledge for a nonprofit)."""
+    (``terms('Invoice')`` in a template reads Pledge for a nonprofit), its
+    amounts in the company's home currency."""
+    token = _HOME_CODE.set(home_code_of(company_settings))
+    try:
+        return _render_in_home_currency(template_name, company_settings, **context)
+    finally:
+        _HOME_CODE.reset(token)
+
+
+def _render_in_home_currency(
+    template_name: str, company_settings: dict, **context
+) -> str:
     from app.services.terminology import terms_for
 
     template = _jinja_env.get_template(template_name)
@@ -1659,14 +1694,18 @@ def generate_analytics_pdf(
     from app.services.terminology import terms_for
 
     template = _jinja_env.get_template("analytics_pdf.html")
-    html_str = template.render(
-        dashboard=dashboard,
-        period=period,
-        company=company_settings,
-        terms=terms_for(company_settings),
-        company_logo_data_uri=_company_logo_data_uri(company_settings),
-        paper_size=paper_size_of(company_settings),
-    )
+    token = _HOME_CODE.set(home_code_of(company_settings))
+    try:
+        html_str = template.render(
+            dashboard=dashboard,
+            period=period,
+            company=company_settings,
+            terms=terms_for(company_settings),
+            company_logo_data_uri=_company_logo_data_uri(company_settings),
+            paper_size=paper_size_of(company_settings),
+        )
+    finally:
+        _HOME_CODE.reset(token)
     return render_pdf(html_str)
 
 

@@ -328,6 +328,7 @@ def create_customer(
     # A sub-customer sits one level under a top-level customer (#638);
     # "bill with parent" means nothing without a parent, and a new
     # (active) sub-customer needs an active parent.
+    _check_country_fields(db, values, sent=data.model_fields_set)
     check_parent(db, None, values.get("parent_customer_id"))
     _check_bill_with_parent(values.get("parent_customer_id"), values)
     refuse_inactive_parent(db, values["name"], values.get("parent_customer_id"))
@@ -336,6 +337,25 @@ def create_customer(
     db.commit()
     db.refresh(customer)
     return _response(db, customer)
+
+
+def _check_country_fields(db: Session, values: dict, existing=None, sent=None) -> None:
+    """A UAE company's customer: in the UAE unless the request names another
+    country (``sent``, on a create), with a real TRN and emirate, stored as
+    the FTA writes them (app/services/country.py). 422 naming each problem."""
+    from app.services.country import (
+        CUSTOMER_ADDRESSES,
+        clean_contact_fields,
+        default_contact_country,
+    )
+    from app.services.settings_service import get_all_settings
+
+    settings = get_all_settings(db)
+    if sent is not None:
+        default_contact_country(settings, values, sent, CUSTOMER_ADDRESSES)
+    problems = clean_contact_fields(settings, values, CUSTOMER_ADDRESSES, existing)
+    if problems:
+        raise HTTPException(status_code=422, detail=" ".join(problems))
 
 
 def _check_bill_with_parent(parent_id, values: dict) -> None:
@@ -362,6 +382,7 @@ def update_customer(
 ):
     customer = get_or_404(db, Customer, customer_id)
     update_data = reject_null_updates(Customer, data.model_dump(exclude_unset=True))
+    _check_country_fields(db, update_data, customer)
     if "parent_customer_id" in update_data:
         check_parent(db, customer, update_data["parent_customer_id"])
         if update_data["parent_customer_id"] is None:

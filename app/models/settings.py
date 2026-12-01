@@ -77,6 +77,12 @@ DEFAULT_SETTINGS = {
     "company_email": "",
     "company_website": "",
     "company_tax_id": "",
+    # The company's country (app/services/country.py): "US", or "AE" for the
+    # United Arab Emirates. Set once, when a fresh database is seeded
+    # (SLOWBOOKS_COUNTRY), and refused a change afterwards: it picks the
+    # chart, the home currency and the tax words. For "AE", company_tax_id
+    # is the 15-digit TRN and company_state one of the seven emirates.
+    "company_country": "US",
     # Construction mode: the contractor's license number, printed in the
     # estimate PDF's header, and the default terms / inclusions / exclusions
     # text a new construction estimate starts with (editable on each one).

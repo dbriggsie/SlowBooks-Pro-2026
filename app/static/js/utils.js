@@ -8,11 +8,67 @@ function $$(sel, parent = document) { return [...parent.querySelectorAll(sel)]; 
 
 // One formatter each, made once: a new Intl formatter per call cost a list
 // of thousands of rows seconds to draw (#663).
-const _CURRENCY = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+let _CURRENCY = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+let _CURRENCY_CODE = 'USD';
 const _SHORT_DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
 function formatCurrency(amount) {
     return _CURRENCY.format(amount || 0);
+}
+
+// The company's home currency (settings.home_currency), once the settings
+// load: a UAE company's amounts read "AED 1,234.50", never "$1,234.50".
+// Remade only when the code changes, so a list still draws with one formatter.
+function setHomeCurrency(code) {
+    const next = String(code || 'USD').trim().toUpperCase() || 'USD';
+    if (next === _CURRENCY_CODE) return;
+    try {
+        _CURRENCY = new Intl.NumberFormat('en-US', { style: 'currency', currency: next });
+        _CURRENCY_CODE = next;
+    } catch (e) { /* an unknown code keeps the formatter it had */ }
+}
+
+// The "state" field of an address: a free text box, or, for a country whose
+// regions are a fixed list (the seven emirates of a UAE company, from the
+// settings' country_profile), a select of them. A value not on the list is
+// kept as an option of its own, so nothing typed before is lost on save.
+function regionField(id, name, value, profile, extra = '') {
+    const regions = (profile && profile.regions) || [];
+    const current = String(value || '');
+    if (!regions.length) {
+        return `<input id="${escapeHtml(id)}" name="${escapeHtml(name)}" value="${escapeHtml(current)}" ${extra}>`;
+    }
+    const options = [''].concat(regions);
+    if (current && !regions.includes(current)) options.push(current);
+    return `<select id="${escapeHtml(id)}" name="${escapeHtml(name)}" ${extra}>${options.map(r =>
+        `<option value="${escapeHtml(r)}" ${r === current ? 'selected' : ''}>${escapeHtml(r || '(choose)')}</option>`).join('')}</select>`;
+}
+
+// The country a new contact's address starts in: the company's own (a UAE
+// company's customers are mostly in the UAE), "US" as it always was.
+function homeCountry() {
+    const cp = (typeof App !== 'undefined' && App.settings && App.settings.country_profile) || {};
+    return cp.country || 'US';
+}
+
+// A contact's address labels and hints for the company's country: on a UAE
+// company's books the state box suggests the seven emirates (still free text,
+// for a contact abroad) and the tax ID is called a TRN.
+function contactCountryWords() {
+    const cp = (typeof App !== 'undefined' && App.settings && App.settings.country_profile) || {};
+    const uae = cp.country === 'AE';
+    const regions = cp.regions || [];
+    return {
+        uae,
+        stateLabel: uae ? 'Emirate / State' : 'State / County',
+        zipLabel: uae ? 'P.O. Box / Postcode' : 'ZIP / Postcode',
+        taxIdLabel: uae ? 'TRN / Tax ID' : 'Tax ID',
+        regionList: regions.length
+            ? `<datalist id="region-suggestions">${regions.map(r => `<option value="${escapeHtml(r)}"></option>`).join('')}</datalist>`
+            : '',
+        regionAttr: regions.length ? 'list="region-suggestions"' : '',
+        taxIdAttr: uae ? 'placeholder="15 digits for a UAE business"' : '',
+    };
 }
 
 // A file's size for a person: "18 bytes", "4.2 KB", "1.3 MB". Everything

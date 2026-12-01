@@ -72,6 +72,16 @@ minutes.
 administrator password. Until a company's password is set, whoever reaches
 its address first could set it.
 
+The UAE company starts as a UAE company: AED as the home currency, the UAE
+chart of accounts (Output and Input VAT, Corporate Tax, end-of-service
+provision), VAT at 5% and A4 paper. Its TRN and emirate are checked as you
+enter them, and once the TRN is set, its invoices print as **TAX INVOICE**
+with both parties' TRNs. The US company starts as the app always has. Which
+country a database gets is decided once, when it is first seeded
+(`SLOWBOOKS_COUNTRY` in `compose.yml`), and cannot be changed afterwards.
+[docs/design/uae.md](../../docs/design/uae.md) lists what is built and what
+comes next (the VAT engine, the VAT 201 return, Corporate Tax).
+
 ## 4. Backups that leave the machine
 
 `backup.sh` dumps both companies into `./backups`, one file per company, and

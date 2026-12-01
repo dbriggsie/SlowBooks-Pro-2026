@@ -366,7 +366,7 @@ const VendorsPage = {
         // power company is not reportable); marking a vendor a Sub turns it
         // on — see toggleSubFields (#431).
         let v = { name:'', company:'', email:'', phone:'', fax:'', website:'',
-            address1:'', address2:'', city:'', state:'', zip:'', country:'US',
+            address1:'', address2:'', city:'', state:'', zip:'', country:homeCountry(),
             terms:'Net 30', tax_id:'', account_number:'', default_expense_account_id:'',
             is_1099_vendor:false, vendor_1099_type:'', w9_on_file:false,
             vendor_type:'', license_number:'', coi_carrier:'', coi_policy_number:'', coi_expires:'',
@@ -381,6 +381,8 @@ const VendorsPage = {
         const acctOpts = PurchaseAccounts.options(
             PurchaseAccounts.filter(accounts, v.default_expense_account_id), v.default_expense_account_id);
 
+        // TRN and emirate words on a UAE company's books
+        const cw = contactCountryWords();
         openModal(id ? 'Edit Vendor' : 'New Vendor', `
             <form id="vendor-form" onsubmit="VendorsPage.save(event, ${id})">
                 <div class="form-grid">
@@ -405,20 +407,20 @@ const VendorsPage = {
                         <input name="address2" value="${escapeHtml(v.address2 || '')}"></div>
                     <div class="form-group"><label>City</label>
                         <input name="city" value="${escapeHtml(v.city || '')}"></div>
-                    <div class="form-group"><label>State / County</label>
-                        <input name="state" value="${escapeHtml(v.state || '')}"></div>
-                    <div class="form-group"><label>ZIP / Postcode</label>
+                    <div class="form-group"><label>${cw.stateLabel}</label>
+                        <input name="state" ${cw.regionAttr} value="${escapeHtml(v.state || '')}"></div>
+                    <div class="form-group"><label>${cw.zipLabel}</label>
                         <input name="zip" value="${escapeHtml(v.zip || '')}"></div>
                     <div class="form-group"><label>Country</label>
-                        <select name="country">${countryOptions(v.country || 'US')}</select></div>
+                        <select name="country">${countryOptions(v.country || homeCountry())}</select></div>
                 </div>
                 <div class="form-grid" style="margin-top:16px;">
                     <div class="form-group"><label>Terms</label>
                         <select name="terms">
                             ${PaymentTerms.optionsHtml(v.terms)}
                         </select></div>
-                    <div class="form-group"><label>Tax ID</label>
-                        <input name="tax_id" value="${escapeHtml(v.tax_id || '')}"></div>
+                    <div class="form-group"><label>${cw.taxIdLabel}</label>
+                        <input name="tax_id" ${cw.taxIdAttr} value="${escapeHtml(v.tax_id || '')}"></div>${cw.regionList}
                     <div class="form-group"><label>Account #</label>
                         <input name="account_number" value="${escapeHtml(v.account_number || '')}"></div>
                     <div class="form-group"><label>Default Expense or COGS Account</label>

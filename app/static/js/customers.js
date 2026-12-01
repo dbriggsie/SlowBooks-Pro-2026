@@ -411,8 +411,8 @@ const CustomersPage = {
 
     async showForm(id = null) {
         let c = { name: '', company: '', email: '', phone: '', mobile: '', fax: '', website: '',
-            bill_address1: '', bill_address2: '', bill_city: '', bill_state: '', bill_zip: '', bill_country: 'US',
-            ship_address1: '', ship_address2: '', ship_city: '', ship_state: '', ship_zip: '', ship_country: 'US',
+            bill_address1: '', bill_address2: '', bill_city: '', bill_state: '', bill_zip: '', bill_country: homeCountry(),
+            ship_address1: '', ship_address2: '', ship_city: '', ship_state: '', ship_zip: '', ship_country: homeCountry(),
             terms: 'Net 30', credit_limit: '', tax_id: '', is_taxable: true, is_active: true, notes: '' };
         if (id) {
             c = await API.get(`/customers/${id}`);
@@ -450,6 +450,8 @@ const CustomersPage = {
                 </div>`;
 
         const title = id ? `Edit ${T('Customer')}` : T('New Customer');
+        // TRN and emirate words on a UAE company's books
+        const cw = contactCountryWords();
         openModal(title, `
             <form id="customer-form" onsubmit="CustomersPage.save(event, ${id})">
                 <div class="form-grid">
@@ -480,12 +482,12 @@ const CustomersPage = {
                         <input name="bill_address2" value="${escapeHtml(c.bill_address2 || '')}"></div>
                     <div class="form-group"><label>City</label>
                         <input name="bill_city" value="${escapeHtml(c.bill_city || '')}"></div>
-                    <div class="form-group"><label>State / County</label>
-                        <input name="bill_state" value="${escapeHtml(c.bill_state || '')}"></div>
-                    <div class="form-group"><label>ZIP / Postcode</label>
+                    <div class="form-group"><label>${cw.stateLabel}</label>
+                        <input name="bill_state" ${cw.regionAttr} value="${escapeHtml(c.bill_state || '')}"></div>
+                    <div class="form-group"><label>${cw.zipLabel}</label>
                         <input name="bill_zip" value="${escapeHtml(c.bill_zip || '')}"></div>
                     <div class="form-group"><label>Country</label>
-                        <select name="bill_country">${countryOptions(c.bill_country || 'US')}</select></div>
+                        <select name="bill_country">${countryOptions(c.bill_country || homeCountry())}</select></div>
                 </div>
                 <h3 id="cust-ship-heading" style="margin:16px 0 8px; font-size:14px; color:var(--gray-600);">Shipping Address</h3>
                 <div class="form-grid" role="group" aria-labelledby="cust-ship-heading">
@@ -495,17 +497,17 @@ const CustomersPage = {
                         <input name="ship_address2" value="${escapeHtml(c.ship_address2 || '')}"></div>
                     <div class="form-group"><label>City</label>
                         <input name="ship_city" value="${escapeHtml(c.ship_city || '')}"></div>
-                    <div class="form-group"><label>State / County</label>
-                        <input name="ship_state" value="${escapeHtml(c.ship_state || '')}"></div>
-                    <div class="form-group"><label>ZIP / Postcode</label>
+                    <div class="form-group"><label>${cw.stateLabel}</label>
+                        <input name="ship_state" ${cw.regionAttr} value="${escapeHtml(c.ship_state || '')}"></div>
+                    <div class="form-group"><label>${cw.zipLabel}</label>
                         <input name="ship_zip" value="${escapeHtml(c.ship_zip || '')}"></div>
                     <div class="form-group"><label>Country</label>
-                        <select name="ship_country">${countryOptions(c.ship_country || 'US')}</select></div>
+                        <select name="ship_country">${countryOptions(c.ship_country || homeCountry())}</select></div>
                 </div>
                 ${parentHtml}
                 <div class="form-grid" style="margin-top:16px;">
-                    <div class="form-group"><label>Tax ID</label>
-                        <input name="tax_id" value="${escapeHtml(c.tax_id || '')}"></div>
+                    <div class="form-group"><label>${cw.taxIdLabel}</label>
+                        <input name="tax_id" ${cw.taxIdAttr} value="${escapeHtml(c.tax_id || '')}"></div>${cw.regionList}
                     <div class="form-group"><label>Credit Limit</label>
                         <input name="credit_limit" type="number" step="0.01" min="0" placeholder="No limit" value="${c.credit_limit || ''}"></div>
                     <div class="form-group"><label>Sales Tax</label>

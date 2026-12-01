@@ -496,6 +496,8 @@ const SettingsPage = {
 
     async render() {
         const s = await API.get('/settings');
+        // the company's country names its fields (TRN, emirate, P.O. Box)
+        const cp = s.country_profile || {};
         // Default Terms offers the terms list (#664)
         await PaymentTerms.load(true);
         const logo = s.company_logo_path ? await API.get('/uploads/logo').catch(() => null) : null;
@@ -576,18 +578,22 @@ const SettingsPage = {
                             <input name="company_address2" value="${escapeHtml(s.company_address2 || '')}"></div>
                         <div class="form-group"><label>City</label>
                             <input name="company_city" value="${escapeHtml(s.company_city || '')}"></div>
-                        <div class="form-group"><label>State</label>
-                            <input name="company_state" value="${escapeHtml(s.company_state || '')}"></div>
-                        <div class="form-group"><label>ZIP</label>
-                            <input name="company_zip" value="${escapeHtml(s.company_zip || '')}"></div>
+                        <div class="form-group"><label for="settings-company-state">${escapeHtml(cp.state_label || 'State')}</label>
+                            ${regionField('settings-company-state', 'company_state', s.company_state, cp)}</div>
+                        <div class="form-group"><label for="settings-company-zip">${escapeHtml(cp.zip_label || 'ZIP')}</label>
+                            <input id="settings-company-zip" name="company_zip" value="${escapeHtml(s.company_zip || '')}"></div>
                         <div class="form-group"><label>Phone</label>
                             <input name="company_phone" value="${escapeHtml(s.company_phone || '')}"></div>
                         <div class="form-group"><label>Email</label>
                             <input name="company_email" type="email" value="${escapeHtml(s.company_email || '')}"></div>
                         <div class="form-group"><label>Website</label>
                             <input name="company_website" value="${escapeHtml(s.company_website || '')}"></div>
-                        <div class="form-group"><label>Tax ID / EIN</label>
-                            <input name="company_tax_id" value="${escapeHtml(s.company_tax_id || '')}"></div>
+                        <div class="form-group"><label for="settings-company-tax-id">${escapeHtml(cp.tax_id_label || 'Tax ID / EIN')}</label>
+                            <input id="settings-company-tax-id" name="company_tax_id" value="${escapeHtml(s.company_tax_id || '')}"${cp.country === 'AE' ? ' inputmode="numeric" maxlength="20" placeholder="15 digits" aria-describedby="settings-company-tax-id-hint"' : ''}>
+                            ${cp.country === 'AE' ? '<div id="settings-company-tax-id-hint" class="form-hint" style="font-size:11px;color:var(--text-muted);">Your Tax Registration Number from EmaraTax. It prints on every tax invoice.</div>' : ''}</div>
+                        <div class="form-group"><label for="settings-company-country">Country</label>
+                            <input id="settings-company-country" value="${escapeHtml(cp.country_name || 'United States')}" readonly aria-describedby="settings-company-country-hint">
+                            <div id="settings-company-country-hint" class="form-hint" style="font-size:11px;color:var(--text-muted);">Set when these books were created; it decides the chart, the currency and the tax rules.</div></div>
                         ${s.company_type === 'construction' ? `<div class="form-group"><label for="company-license">Contractor license #</label>
                             <input id="company-license" name="company_license" aria-describedby="company-license-help" value="${escapeHtml(s.company_license || '')}"></div>
                         <div class="form-group full-width"><label for="estimate-terms">Default estimate terms, inclusions and exclusions</label>

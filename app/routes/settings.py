@@ -23,6 +23,13 @@ from app.models.settings import DEFAULT_SETTINGS
 from app.schemas.common import StrictModel
 from app.services import bank_check_details
 from app.services import check_memo as _check_memo
+from app.services.country import (
+    CountryValueError,
+    clean_company_fields,
+    company_country,
+    country_profile,
+    normalize_country,
+)
 from app.services.nacha_export import validate_routing_number
 from app.services.state_tax.employer_share import (
     SETTING_KEYS as EMPLOYER_SHARE_KEYS,
@@ -162,6 +169,8 @@ def _with_entity(db: Session) -> dict:
     settings = get_all_settings(db)
     result = _redact_secrets(settings)
     result["entity"] = entity_info(settings)
+    # how the company's country labels and checks its fields (TRN, emirate)
+    result["country_profile"] = country_profile(settings)
     return result
 
 
@@ -597,6 +606,33 @@ def _clearing_off_warnings(db: Session, cleaned: dict) -> list[str]:
     return warnings
 
 
+COUNTRY_IS_FIXED = (
+    "The company's country is set when its books are created and cannot be "
+    "changed: it decided the chart of accounts, the home currency and the "
+    "tax rules. Start a new company for another country."
+)
+
+
+def _guard_country(db: Session, cleaned: dict) -> None:
+    """The country cannot change, and a UAE company's TRN and emirate must be
+    real ones. Each value is stored as the FTA writes it: the TRN as 15 digits,
+    the emirate by its name. Raises 422 naming every problem at once."""
+    current = company_country(get_all_settings(db))
+    if "company_country" in cleaned:
+        try:
+            asked = normalize_country(cleaned["company_country"])
+        except CountryValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        if asked != current:
+            raise HTTPException(status_code=422, detail=COUNTRY_IS_FIXED)
+        cleaned["company_country"] = current
+    problems = clean_company_fields(current, cleaned)
+    if problems:
+        raise HTTPException(
+            status_code=422, detail=" ".join(problems) + " Nothing was saved."
+        )
+
+
 def _logo_option_needs_its_logo(db: Session, cleaned: dict) -> None:
     """Show the company logo in SlowBooks Pro never stands on with no logo
     (2.32.0): a save that would leave it on with none (a form drawn before
@@ -692,6 +728,7 @@ def update_settings(
     _guard_payroll_accounts(db, cleaned)
     _guard_deposit_accounts(db, cleaned)
     _guard_customer_deposit_accounts(db, cleaned)
+    _guard_country(db, cleaned)
     # The "Taxed as" select is hidden for a non-LLC but the form still submits
     # its last value; drop a stale election so it never lingers (#488).
     if "llc_tax_election" in cleaned:

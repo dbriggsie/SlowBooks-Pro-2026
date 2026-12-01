@@ -99,6 +99,25 @@ def get_vendor(vendor_id: int, db: Session = Depends(get_db)):
     return _response(db, get_or_404(db, Vendor, vendor_id))
 
 
+def _check_country_fields(db: Session, values: dict, existing=None, sent=None) -> None:
+    """A UAE company's vendor: in the UAE unless the request names another
+    country (``sent``, on a create), with a real TRN and emirate, stored as
+    the FTA writes them (app/services/country.py). 422 naming each problem."""
+    from app.services.country import (
+        VENDOR_ADDRESSES,
+        clean_contact_fields,
+        default_contact_country,
+    )
+    from app.services.settings_service import get_all_settings
+
+    settings = get_all_settings(db)
+    if sent is not None:
+        default_contact_country(settings, values, sent, VENDOR_ADDRESSES)
+    problems = clean_contact_fields(settings, values, VENDOR_ADDRESSES, existing)
+    if problems:
+        raise HTTPException(status_code=422, detail=" ".join(problems))
+
+
 @router.post("", response_model=VendorResponse, status_code=201)
 def create_vendor(
     data: VendorCreate,
@@ -117,7 +136,9 @@ def create_vendor(
                     "duplicates": dupes,
                 },
             )
-    vendor = Vendor(**data.model_dump())
+    values = data.model_dump()
+    _check_country_fields(db, values, sent=data.model_fields_set)
+    vendor = Vendor(**values)
     # A new vendor marked a Sub turns on 1099-NEC, unless the client set the
     # 1099 answer itself — the form always does, and an API caller may say
     # "false" for an incorporated sub. Only an API create that leaves the
@@ -140,6 +161,7 @@ def update_vendor(vendor_id: int, data: VendorUpdate, db: Session = Depends(get_
     vendor = get_or_404(db, Vendor, vendor_id)
     was_sub = vendor.vendor_type == "sub"
     update_data = reject_null_updates(Vendor, data.model_dump(exclude_unset=True))
+    _check_country_fields(db, update_data, vendor)
     for key, val in update_data.items():
         setattr(vendor, key, val)
     # Marking a vendor a Sub for the first time turns on 1099-NEC (blank type

@@ -2882,6 +2882,7 @@ const App = {
 
     showCompany(s) {
         App.settings = s || {};
+        if (typeof setHomeCurrency === 'function') setHomeCurrency(App.settings.home_currency);
         App.applyHiddenMenu(App.settings);
         App.showCompanyLogo(App.settings);
         const name = App.settings.company_name;
