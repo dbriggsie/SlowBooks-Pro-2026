@@ -675,6 +675,7 @@ const SettingsPage = {
                         { name: 'New lines and items are taxable', id: 'new-lines-taxable-help', text: `For a company that charges no sales tax. A line still takes its item's own setting, you can tick Tax on any line, and a tax-exempt ${T('customer')} is never charged.` },
                         { name: 'Refuse a sale of more than is on hand', id: 'inventory-refuse-oversell-help', text: `Off, an ${T('invoice')} or sales receipt that sells more of a stock item than is on hand is saved and the form says so; the count goes below zero until the receiving bill is entered. On, the sale is refused, naming the item and how many short.` },
                         { name: 'PDF Paper Size', id: 'pdf-paper-size-help', text: 'Checks, mailing labels and the IRS forms print on Letter whatever this says: they are measured for that stock.' },
+                        { name: 'Bank details on invoices', id: 'bank-details-help', text: `Printed beside the totals on every ${T('invoice')}: the block for the document's own currency, so a USD ${T('invoice')} shows your USD account and an AED one your AED account. A currency with no block of its own prints the one chosen under "Other currencies". Leave a block empty to print none. Up to 9 lines each.` },
                     ])}</div>
                     <div class="form-grid">
                         <div class="form-group"><label>Default Terms</label>
@@ -718,6 +719,13 @@ const SettingsPage = {
                             <textarea name="invoice_notes">${escapeHtml(s.invoice_notes || '')}</textarea></div>
                         <div class="form-group full-width"><label>${`${T('Invoice')} Footer`}</label>
                             <input name="invoice_footer" value="${escapeHtml(s.invoice_footer || '')}"></div>
+                        ${['AED', 'USD', 'EUR', 'GBP'].map(code => `<div class="form-group"><label for="bank-details-${code.toLowerCase()}">${code} bank details</label>
+                            <textarea id="bank-details-${code.toLowerCase()}" name="bank_details_${code.toLowerCase()}" rows="5" aria-describedby="bank-details-help" placeholder="Account name, bank, IBAN, SWIFT/BIC">${escapeHtml(s['bank_details_' + code.toLowerCase()] || '')}</textarea></div>`).join('')}
+                        <div class="form-group"><label for="bank-details-fallback">Other currencies print</label>
+                            <select id="bank-details-fallback" name="bank_details_fallback" aria-describedby="bank-details-help">
+                                ${[['', 'The home currency\'s bank details'], ['AED', 'AED bank details'], ['USD', 'USD bank details'], ['EUR', 'EUR bank details'], ['GBP', 'GBP bank details']].map(([v, label]) =>
+                                    `<option value="${v}" ${(s.bank_details_fallback || '') === v ? 'selected' : ''}>${label}</option>`).join('')}
+                            </select></div>
                         <div class="form-group"><label>PDF Paper Size</label>
                             <select name="pdf_paper_size" aria-describedby="pdf-paper-size-help" title="The paper every document and report PDF is drawn on; checks, labels and the tax forms stay on Letter, the stock they print on">
                                 <option value="letter" ${s.pdf_paper_size !== 'a4' ? 'selected' : ''}>US Letter</option>

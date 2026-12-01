@@ -120,6 +120,17 @@ DEFAULT_SETTINGS = {
     "estimate_next_number": "1001",
     "invoice_notes": "Thank you for your business.",
     "invoice_footer": "",
+    # Bank details printed on an invoice, one block per
+    # currency (pdf_service.bank_details_for): an invoice in USD prints the
+    # USD block, one in AED the AED block. A currency with no block of its
+    # own prints the block bank_details_fallback names ("" = the home
+    # currency's). Empty blocks print nothing, so nothing changes until one
+    # is filled in.
+    "bank_details_aed": "",
+    "bank_details_usd": "",
+    "bank_details_eur": "",
+    "bank_details_gbp": "",
+    "bank_details_fallback": "",
     # Giving statements (#415, nonprofit mode): the ministry's own footer on
     # the year-end statement (its address, website, EIN, a verse) replaces the
     # old product footer. Plain text with line breaks, escaped on the page;

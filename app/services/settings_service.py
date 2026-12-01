@@ -312,6 +312,11 @@ _ALNUM = re.compile(r"[0-9A-Za-z]+")
 # the page it prints on. {key: (label, max_chars)}.
 _MAX_LENGTH_SETTINGS = {
     "giving_statement_footer": ("Giving statement footer", 500),
+    # a bank block prints beside the totals (pdf_service.bank_details_for)
+    "bank_details_aed": ("AED bank details", 600),
+    "bank_details_usd": ("USD bank details", 600),
+    "bank_details_eur": ("EUR bank details", 600),
+    "bank_details_gbp": ("GBP bank details", 600),
 }
 # ...and a line cap: the footer prints in the statement's bottom margin, which
 # holds six 8pt lines inside the printable area (#426 review: a 14-line
@@ -323,6 +328,10 @@ FOOTER_MAX_LINES = 6
 FOOTER_LINE_CHARS = 90
 _MAX_LINE_SETTINGS = {
     "giving_statement_footer": ("Giving statement footer", FOOTER_MAX_LINES),
+    "bank_details_aed": ("AED bank details", 9),
+    "bank_details_usd": ("USD bank details", 9),
+    "bank_details_eur": ("EUR bank details", 9),
+    "bank_details_gbp": ("GBP bank details", 9),
 }
 
 

@@ -1200,6 +1200,28 @@ _jinja_env.globals["document_currency_code"] = document_currency_code
 from app.services.addresses import city_line, country_line  # noqa: E402
 
 _jinja_env.globals["city_line"] = city_line
+
+# The currencies an invoice's bank details can be kept for (settings
+# bank_details_<code>).
+BANK_DETAIL_CURRENCIES = ("AED", "USD", "EUR", "GBP")
+
+
+def bank_details_for(company_settings: dict | None, currency=None) -> dict | None:
+    """The bank block a document in ``currency`` prints: that currency's,
+    else the fallback the settings name, else the home currency's. None when
+    the chosen block is empty. {"code": the block's currency, "text": it}."""
+    s = company_settings or {}
+    home = str(s.get("home_currency") or "USD").strip().upper()
+    wanted = str(currency or home).strip().upper() or home
+    for code in (wanted, str(s.get("bank_details_fallback") or "").upper(), home):
+        if code in BANK_DETAIL_CURRENCIES:
+            text = str(s.get(f"bank_details_{code.lower()}") or "").strip()
+            if text:
+                return {"code": code, "text": text}
+    return None
+
+
+_jinja_env.globals["bank_details_for"] = bank_details_for
 from app.services import country as _country  # noqa: E402
 
 # A UAE company's documents (app/services/country.py): "TAX INVOICE" once it

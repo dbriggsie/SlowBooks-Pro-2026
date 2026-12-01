@@ -74,6 +74,12 @@
     /* the block's table is 240px at the right, and wider, to the left, when a label and its figure need it: no label wraps (W-214) */
     .totals table { width: 240px; margin-left: auto; }
     .totals td { padding: 3px 8px; font-size: 9pt; }
+    /* bank details for payment, beside the totals (bank_details_for) */
+    .totals-with-bank { display: flex; align-items: flex-start; gap: 18px; }
+    .totals-with-bank > .totals-figures { margin-left: auto; }
+    .bank-details { max-width: 300px; font-size: 8.5pt; color: #333; border: 1px solid #ccc; padding: 6px 9px; }
+    .bank-details .bank-head { font-weight: 700; color: #003366; margin-bottom: 3px; }
+    .bank-details .bank-text { white-space: pre-line; overflow-wrap: anywhere; }
     .totals td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .totals .label { font-weight: 700; color: #4a4a6a; white-space: nowrap; }
     .totals .grand { font-size: 12pt; font-weight: 700; color: #003366; border-top: 2px solid #003366; padding-top: 4px; }
@@ -228,7 +234,9 @@
         <tr class="doc-end"><td colspan="4">
 
     {% set lineless = (retainage_lines or []) | length > 0 %}
+    {% set bank = bank_details_for(company, inv.currency) if kind not in ('DonationReceipt', 'Pledge') and not inv.is_sales_receipt else None %}
     <div class="totals">
+        {% if bank %}<div class="totals-with-bank"><div class="bank-details"><div class="bank-head">Bank details for payment ({{ bank.code }})</div><div class="bank-text">{{ bank.text }}</div></div><div class="totals-figures">{% endif %}
         <table>
             {# A line-less invoice's $0.00 subtotal and total would lead the block; its retainage lines carry it (#751). #}
             {% if not (lineless and not inv.total and not inv.tax_amount) %}
@@ -277,6 +285,7 @@
             <tr class="vat-aed"><td colspan="2" class="tax-exempt">Exchange rate: 1 {{ cur }} = {{ '%.4f' | format(inv.exchange_rate | float) }} AED</td></tr>
             {% endif %}
         </table>
+        {% if bank %}</div></div>{% endif %}
         {% if uae_lines %}
         {% set summary = vat_summary(uae_lines) %}
         {% if summary | length > 1 or summary[0].code != 'SR' %}
