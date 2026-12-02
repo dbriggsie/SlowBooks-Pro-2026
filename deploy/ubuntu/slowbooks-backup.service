@@ -1,0 +1,9 @@
+# Every company's database dumped (slowbooks-backup.timer runs it nightly).
+[Unit]
+Description=SlowBooks Pro backups
+After=postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/slowbooks-backup

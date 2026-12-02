@@ -1,0 +1,11 @@
+[Unit]
+Description=SlowBooks Pro backups, nightly
+
+[Timer]
+OnCalendar=*-*-* 02:15:00
+# a night the server was off is caught up when it next starts
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target
