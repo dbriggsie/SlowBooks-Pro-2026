@@ -291,6 +291,8 @@ def recent_invoices(db: Session) -> dict:
                 "customer": i.customer.name if i.customer else "",
                 "total": _f(i.total),
                 "balance_due": _f(i.balance_due),
+                # its own currency, so a USD invoice on AED books reads USD
+                "currency": i.currency,
                 "status": i.status.value,
                 "date": i.date.isoformat(),
             }

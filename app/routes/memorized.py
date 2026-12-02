@@ -151,6 +151,7 @@ def _write_lines(db: Session, mem: MemorizedTransaction, lines) -> None:
                 quantity=line.quantity if mem.kind == KIND_BILL else None,
                 rate=line.rate if mem.kind == KIND_BILL else None,
                 use_tax=line.use_tax if mem.kind == KIND_BILL else None,
+                vat_code=line.vat_code if mem.kind == KIND_BILL else None,
                 debit=line.debit if mem.kind == KIND_JOURNAL else None,
                 credit=line.credit if mem.kind == KIND_JOURNAL else None,
             )
@@ -302,6 +303,7 @@ def update_memorized(mem_id: int, data: MemorizedUpdate, db: Session = Depends(g
                 "quantity": None if ln.quantity is None else float(ln.quantity),
                 "rate": None if ln.rate is None else float(ln.rate),
                 "use_tax": ln.use_tax,
+                "vat_code": ln.vat_code,
                 "debit": ln.debit or 0,
                 "credit": ln.credit or 0,
             }

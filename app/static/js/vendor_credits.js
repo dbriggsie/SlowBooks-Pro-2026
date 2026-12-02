@@ -100,19 +100,19 @@ const VendorCreditsPage = {
                         <input name="date" type="date" required value="${todayISO()}"></div>
                     <div class="form-group"><label>Their credit note #</label>
                         <input name="ref_number" placeholder="optional"></div>
-                    <div class="form-group"><label>Tax Rate (%)</label>
-                        <input name="tax_rate" type="number" step="0.0001" min="0" value="0" oninput="VendorCreditsPage.recalc()"></div>
+                    <div class="form-group"><label>${VendorCreditsPage.vatOn() ? 'VAT' : 'Tax'} Rate (%)</label>
+                        <input name="tax_rate" type="number" step="0.0001" min="0" value="${VendorCreditsPage.vatOn() ? 5 : 0}" oninput="VendorCreditsPage.recalc()"></div>
                     ${classGroup}
                 </div>
                 <h3 style="margin:12px 0 8px;font-size:14px;">Credit Lines</h3>
                 <table class="line-items-table">
-                    <thead><tr><th scope="col">Item</th><th scope="col">Account</th><th scope="col">Description</th><th scope="col" class="col-qty">Qty</th><th scope="col" class="col-rate">Rate</th><th scope="col" class="col-amount">Amount ${hint('Enter the credit as a positive amount. It reduces what you owe this vendor, and you choose which bill it settles afterwards.', 'Amount')}</th></tr></thead>
+                    <thead><tr><th scope="col">Item</th><th scope="col">Account</th><th scope="col">Description</th>${VendorCreditsPage.vatOn() ? '<th scope="col" title="VAT on this line">VAT</th>' : ''}<th scope="col" class="col-qty">Qty</th><th scope="col" class="col-rate">Rate</th><th scope="col" class="col-amount">Amount ${hint('Enter the credit as a positive amount. It reduces what you owe this vendor, and you choose which bill it settles afterwards.', 'Amount')}</th></tr></thead>
                     <tbody id="vc-lines">${VendorCreditsPage.lineHtml(0)}</tbody>
                 </table>
                 <button type="button" class="btn btn-sm btn-secondary" style="margin-top:8px;" onclick="VendorCreditsPage.addLine()">+ Add Line</button>
                 <div class="invoice-totals">
                     <div class="total-row"><span class="label">Subtotal</span><span class="value" id="vc-subtotal">$0.00</span></div>
-                    <div class="total-row"><span class="label">Tax</span><span class="value" id="vc-tax">$0.00</span></div>
+                    <div class="total-row"><span class="label">${VendorCreditsPage.vatOn() ? 'VAT' : 'Tax'}</span><span class="value" id="vc-tax">$0.00</span></div>
                     <div class="total-row grand-total"><span class="label">Total</span><span class="value" id="vc-total">$0.00</span></div>
                 </div>
                 <div class="form-group" style="margin-top:12px;"><label>Notes</label>
@@ -131,11 +131,25 @@ const VendorCreditsPage = {
         return `<tr data-vcline="${idx}">
                 <td><select class="line-item" onchange="VendorCreditsPage.itemSelected(this)">${ItemQuickAdd.options(VendorCreditsPage._items)}</select></td>
                 <td>${AccountQuickAdd.picker(`<select class="line-account" title="Blank: the item's expense account, else the vendor's default"><option value="">Item / vendor default</option>${acctOpts}</select>`, 'vendor-credit')}</td>
-                <td><input class="line-desc"></td>
+                <td><input class="line-desc"></td>${VendorCreditsPage.vatCell()}
                 <td><input class="line-qty" type="number" step="0.0001" value="1" oninput="VendorCreditsPage.recalc()"></td>
                 <td><input class="line-rate money" type="number" step="0.0001" value="0" oninput="VendorCreditsPage.recalc()"></td>
                 <td class="col-amount line-amount">$0.00</td>
             </tr>`;
+    },
+
+    // A UAE company's VAT on the credit's lines (vat_codes.py), the mirror of
+    // a bill's: 5% reclaimable comes back off input VAT, a reverse charge is
+    // undone on both sides, no VAT, or 5% that was not reclaimable.
+    vatOn() {
+        const s = (typeof App !== 'undefined' && App && App.settings) || {};
+        return !!(s.country_profile && s.country_profile.country === 'AE');
+    },
+    vatCell() {
+        if (!VendorCreditsPage.vatOn()) return '';
+        const opts = [['SR', '5%'], ['RC', 'Reverse charge'], ['NV', 'No VAT'], ['BL', '5% blocked']]
+            .map(([v, label]) => `<option value="${v}">${label}</option>`).join('');
+        return `<td><select class="line-vat" style="width:auto; min-width:0; max-width:11em;" aria-label="VAT on this line" title="5% reclaimable; reverse charge for a service bought abroad; no VAT; 5% not reclaimable" onchange="VendorCreditsPage.recalc()">${opts}</select></td>`;
     },
 
     addLine() {
@@ -156,14 +170,22 @@ const VendorCreditsPage = {
 
     recalc() {
         let subtotal = 0;
+        let vatBase = 0;
+        let anyVat = false;
         $$('#vc-lines tr').forEach(row => {
             const amount = PurchaseLines.lineAmount(row);
             subtotal += amount;
+            const vat = row.querySelector('.line-vat');
+            if (vat) {
+                anyVat = true;
+                if (vat.value === 'SR' || vat.value === 'BL') vatBase += PurchaseLines.cents(amount);
+            }
             const cell = row.querySelector('.line-amount');
             if (cell) cell.textContent = formatCurrency(amount);
         });
         // to the cent, half up, as the server works it out
-        const tax = SalesLines.tax(subtotal, $('#vc-form [name="tax_rate"]')?.value);
+        // a UAE credit's VAT falls on its 5% lines only, as a bill's does
+        const tax = SalesLines.tax(anyVat ? vatBase : subtotal, $('#vc-form [name="tax_rate"]')?.value);
         if ($('#vc-subtotal')) $('#vc-subtotal').textContent = formatCurrency(subtotal);
         if ($('#vc-tax')) $('#vc-tax').textContent = formatCurrency(tax);
         if ($('#vc-total')) $('#vc-total').textContent = formatCurrency(subtotal + tax);
@@ -228,6 +250,7 @@ const VendorCreditsPage = {
                 description: row.querySelector('.line-desc')?.value || '',
                 quantity: parseFloat(row.querySelector('.line-qty')?.value) || 1,
                 rate: parseFloat(row.querySelector('.line-rate')?.value) || 0,
+                vat_code: row.querySelector('.line-vat')?.value || null,
                 line_order: i,
             });
         });

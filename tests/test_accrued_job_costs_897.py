@@ -692,7 +692,7 @@ def test_the_accrual_migration_is_its_own_step(tmp_path):
     script = ScriptDirectory.from_config(cfg)
     assert script.get_revision("d897a2c4e6f1").down_revision == "c894a1e7d2b3"
     assert script.get_heads() == [
-        "d3ae02b6c1de"
+        "d4ae03c2d1de"
     ]  # the estimate void (#1128) is the head
     command.upgrade(cfg, "c894a1e7d2b3")  # the step below it
     with sqlite3.connect(db) as conn:

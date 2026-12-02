@@ -234,7 +234,7 @@ const VatLine = {
         const chosen = line && line.vat_code ? ' data-touched="1"' : '';
         const opts = VatLine.CODES.map(([v, label]) =>
             `<option value="${v}" ${v === code ? 'selected' : ''}>${label}</option>`).join('');
-        return `<select class="line-vat" style="min-width:86px;" aria-label="VAT on this line" title="5% standard rated; 0% zero-rated (an export); Exempt; Out of scope"${chosen} onchange="this.dataset.touched='1'; VatLine.toBox(this); ${recalc}">${opts}</select>`
+        return `<select class="line-vat" style="min-width:118px;" aria-label="VAT on this line" title="5% standard rated; 0% zero-rated (an export); Exempt; Out of scope"${chosen} onchange="this.dataset.touched='1'; VatLine.toBox(this); ${recalc}">${opts}</select>`
             + `<input type="checkbox" class="line-taxable" hidden tabindex="-1" aria-hidden="true" ${code === 'SR' ? 'checked' : ''}>`;
     },
     toBox(select) {

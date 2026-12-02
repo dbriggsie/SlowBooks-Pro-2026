@@ -84,6 +84,21 @@ def code_for(is_taxable, customer_abroad: bool, code: str | None = None) -> str:
     return ZR if customer_abroad else EX
 
 
+def agreeing_code(code, is_taxable, customer_country, company_settings=None):
+    """The code a credit note line keeps once its tax is settled: the one
+    given when it agrees with the line's tax, else the one the tax and the
+    customer say (an exempt customer's "5%" line is EX in the UAE, ZR
+    abroad). None when none was given: the save hook decides then."""
+    if not code:
+        return None
+    from app.services.country import is_uae_address
+
+    abroad = not is_uae_address(
+        customer_country, company_settings or {"company_country": "AE"}
+    )
+    return code_for(is_taxable, abroad, code)
+
+
 def summarize(lines) -> list[dict]:
     """A tax invoice's VAT summary: per code on the document, in the order
     SR, ZR, EX, OS, the amount of its lines. ``lines`` carry .vat_code and
@@ -151,10 +166,21 @@ def fill_line_vat_code(connection, line, parent_table, parent_key, taxed=None):
         line.vat_code = None
         return
     code = getattr(line, "vat_code", None)
-    if code in VAT_CODES and taxed is None and not hasattr(type(line), "is_taxable"):
+    if taxed is None and not hasattr(type(line), "is_taxable"):
         # a line that stores no flag of its own (a credit memo's): the code
-        # it was given is the only word on what it is, and a memo with both
-        # taxed and untaxed lines must keep each line's
+        # it was given is the only word on what it is (the route made it agree
+        # with the line's tax, agreeing_code), and a memo with both taxed and
+        # untaxed lines must keep each line's. One made with no code is the
+        # app's own (a write-off, an early-payment discount): SR when its memo
+        # carries VAT, else out of scope, never a sale of its own on the return
+        if code in VAT_CODES:
+            return
+        doc = connection.execute(
+            select(parent_table.c.tax_amount).where(
+                parent_table.c.id == getattr(line, parent_key, None)
+            )
+        ).first()
+        line.vat_code = SR if doc is not None and doc.tax_amount else OS
         return
     parent_id = getattr(line, parent_key, None)
     doc = connection.execute(
@@ -307,15 +333,39 @@ def purchase_line_vat(db, code, amount, tax_share, sign=1):
 def purchase_rate(db, lines, rate):
     """The rate a UAE bill's VAT is worked out at: the one sent, else, when a
     line carries VAT (SR or BL) and none was sent, the company's VAT rate. A
-    bill from a supplier abroad (RC, NV lines) keeps nil. A US company's rate
-    is the one sent, always."""
-    if rate:
-        return rate
-    if not any(getattr(ln, "vat_code", None) in (P_SR, P_BL) for ln in lines):
+    bill from a supplier abroad (RC, NV lines) keeps nil.
+
+    On a US company's books a purchase VAT code means nothing: one sent
+    through the API is dropped here, with the taxed flag it set, so every
+    line carries the bill's tax as it always has. The rate is the one sent."""
+    if not any(getattr(ln, "vat_code", None) for ln in lines):
         return rate
     from app.services.country import is_uae
     from app.services.settings_service import get_all_settings
 
     if not is_uae(get_all_settings(db)):
+        for ln in lines:
+            ln.vat_code = None
+            ln.is_taxable = None
+        return rate
+    if rate:
+        return rate
+    if not any(getattr(ln, "vat_code", None) in (P_SR, P_BL) for ln in lines):
         return rate
     return float(reverse_charge_rate())
+
+
+def fill_purchase_line_vat_code(connection, line, parent_table, parent_key):
+    """Before a purchase line is written with no code (one the app makes
+    itself: an early-payment discount's credit, a retainage release): on a
+    UAE company's books, SR when its document carries VAT, else NV, as
+    resolve_purchase_code gives a typed line. A code it has is kept; a US
+    company's lines keep none."""
+    if getattr(line, "vat_code", None) is not None or not _company_is_uae(connection):
+        return
+    doc = connection.execute(
+        select(parent_table.c.tax_amount).where(
+            parent_table.c.id == getattr(line, parent_key, None)
+        )
+    ).first()
+    line.vat_code = P_SR if doc is not None and doc.tax_amount else P_NV

@@ -171,6 +171,8 @@ def create_credit_memo(data: CreditMemoCreate, db: Session = Depends(get_db)):
     # Tax follows the lines the way an invoice's does: an item's own flag,
     # and nothing at all for a non-taxable customer or an exempt invoice.
     resolve_line_taxable(db, data.lines, customer, exempt)
+    from app.services.vat_codes import agreeing_code
+
     subtotal, tax_amount, total = compute_line_totals(data.lines, tax_rate)
     # lines that fit can still come past the column once tax is added
     refuse_total_past_column(subtotal, tax_amount, total)
@@ -234,7 +236,12 @@ def create_credit_memo(data: CreditMemoCreate, db: Session = Depends(get_db)):
                 job_id=line_data.job_id,
                 cost_code_id=line_data.cost_code_id,
                 cost_type=line_data.cost_type,
-                vat_code=line_data.vat_code,
+                # agreeing with the tax the line was given above
+                vat_code=agreeing_code(
+                    line_data.vat_code,
+                    line_data.is_taxable,
+                    customer.bill_country if customer else None,
+                ),
                 line_order=i,
             )
         )

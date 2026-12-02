@@ -132,6 +132,9 @@ class MemorizedTransactionLine(Base):
     # sales tax rule, True accrues it anyway, False never; each bill entered
     # from the template carries it.
     use_tax = Column(Boolean, nullable=True)
+    # A UAE company's purchase VAT code (vat_codes.py), as BillLine.vat_code:
+    # each bill entered from the template posts its VAT the same way.
+    vat_code = Column(String(2), nullable=True)
 
     # A journal line: one side or the other
     debit = Column(Numeric(15, 2), nullable=True)

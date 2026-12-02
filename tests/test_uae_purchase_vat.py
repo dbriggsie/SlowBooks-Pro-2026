@@ -250,7 +250,7 @@ def test_the_migration_adds_the_column_and_walks_back(tmp_path):
     cfg.set_main_option("script_location", str(root / "migrations"))
     cfg.attributes["database_url"] = "sqlite:///" + db.as_posix()
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["d3ae02b6c1de"]
+    assert script.get_heads() == ["d4ae03c2d1de"]
     assert script.get_revision("d3ae02b6c1de").down_revision == "d2ae01a5c0de"
     command.upgrade(cfg, "d2ae01a5c0de")
     command.upgrade(cfg, "d3ae02b6c1de")  # its own step (#770)

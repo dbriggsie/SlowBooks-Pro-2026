@@ -381,6 +381,11 @@ const BillsPage = {
     // A vendor brings its terms (Enter Bill always said Net 30, so a Net 15
     // supplier's bill fell due two weeks late — F11) and its default
     // expense account, which fills every line not already pointed somewhere.
+    // a document's money in its own currency (SalesLines.money), else home
+    _docMoney(v, currency) {
+        return typeof SalesLines !== 'undefined' ? SalesLines.money(v, currency) : formatCurrency(v);
+    },
+
     vendorSelected(vendorId) {
         BillsPage.showVendorSummary(vendorId);
         if (!vendorId || vendorId === VendorQuickAdd.NEW) return;
@@ -422,7 +427,7 @@ const BillsPage = {
             <h3>${escapeHtml(s.name)}</h3>
             <p class="bill-vendor-summary__owed">Owed: <strong>${formatCurrency(s.balance)}</strong>${s.is_1099_vendor ? ' <span class="badge">1099</span>' : ''}</p>
             <h4>Recent bills</h4>
-            ${rows(s.bills, b => `<td>${escapeHtml(b.date)}</td><td>${escapeHtml(b.bill_number || '')}</td><td class="amount">${formatCurrency(b.total)}</td><td>${escapeHtml(b.status || '')}${Number(b.balance_due) > 0 && b.status !== 'draft' ? ` (${formatCurrency(b.balance_due)} open)` : ''}</td>`)}
+            ${rows(s.bills, b => `<td>${escapeHtml(b.date)}</td><td>${escapeHtml(b.bill_number || '')}</td><td class="amount">${BillsPage._docMoney(b.total, b.currency)}</td><td>${escapeHtml(b.status || '')}${Number(b.balance_due) > 0 && b.status !== 'draft' ? ` (${BillsPage._docMoney(b.balance_due, b.currency)} open)` : ''}</td>`)}
             <h4>Recent payments</h4>
             ${rows(s.payments, p => `<td>${escapeHtml(p.date)}</td><td class="amount">${formatCurrency(p.amount)}</td><td>${escapeHtml([p.method, p.check_number ? '#' + p.check_number : ''].filter(Boolean).join(' '))}</td>`)}
             ${s.notes ? `<h4>Notes</h4><p class="bill-vendor-summary__notes">${escapeHtml(s.notes)}</p>` : ''}
@@ -570,7 +575,7 @@ const BillsPage = {
     // VAT, or 5% not reclaimable. A line nobody has chosen for follows the
     // vendor: reverse charge for one abroad, 5% reclaimable in the UAE. A US
     // company's bill has no VAT column.
-    VAT_CODES: [['SR', '5% reclaimable'], ['RC', 'Reverse charge'], ['NV', 'No VAT'], ['BL', '5% not reclaimable']],
+    VAT_CODES: [['SR', '5%'], ['RC', 'Reverse charge'], ['NV', 'No VAT'], ['BL', '5% blocked']],
     vatOn() {
         const s = (typeof App !== 'undefined' && App && App.settings) || {};
         return !!(s.country_profile && s.country_profile.country === 'AE');
@@ -579,7 +584,8 @@ const BillsPage = {
         return BillsPage.vatOn() ? '<th scope="col" title="VAT on this line">VAT</th>' : '';
     },
     vendorAbroad() {
-        const picker = document.querySelector('#bill-vendor');
+        // Enter Bill's vendor, or a memorized bill's (the same grid, #605)
+        const picker = document.querySelector('#bill-vendor') || document.querySelector('#mem-vendor');
         const id = picker ? picker.value : null;
         const v = (BillsPage._vendors || []).find(x => x.id == id);
         const c = String((v && v.country) || '').trim().toUpperCase();
@@ -591,7 +597,7 @@ const BillsPage = {
         const chosen = l.vat_code ? ' data-touched="1"' : '';
         const opts = BillsPage.VAT_CODES.map(([v, label]) =>
             `<option value="${v}" ${v === code ? 'selected' : ''}>${label}</option>`).join('');
-        return `<td><select class="line-vat" style="min-width:140px;" aria-label="VAT on this line" title="5% reclaimable; reverse charge for a service bought abroad; no VAT; 5% not reclaimable"${chosen} onchange="this.dataset.touched='1'; BillsPage.recalc()">${opts}</select></td>`;
+        return `<td><select class="line-vat" style="width:auto; min-width:0; max-width:11em;" aria-label="VAT on this line" title="5% reclaimable; reverse charge for a service bought abroad; no VAT; 5% not reclaimable"${chosen} onchange="this.dataset.touched='1'; BillsPage.recalc()">${opts}</select></td>`;
     },
     // the vendor moved: lines nobody chose a VAT code for follow it
     vatFollowVendor() {
@@ -770,12 +776,16 @@ const BillsPage = {
             ? PurchaseLines.cents(vatBase * (BillsPage._taxRate || 0.05))
             : PurchaseLines.cents(subtotal * (BillsPage._taxRate || 0));
         const total = PurchaseLines.cents(subtotal + tax);
+        // in the bill's own currency, as the invoice form shows its total
+        const picked = document.querySelector('#bill-form [name="currency"]');
+        const money = v => (typeof SalesLines !== 'undefined' && picked)
+            ? SalesLines.money(v, picked.value) : formatCurrency(v);
         const subEl = $('#bill-subtotal');
-        if (subEl) subEl.textContent = formatCurrency(subtotal);
+        if (subEl) subEl.textContent = money(subtotal);
         const taxEl = $('#bill-tax');
-        if (taxEl) taxEl.textContent = formatCurrency(tax);
+        if (taxEl) taxEl.textContent = money(tax);
         const totalEl = $('#bill-total');
-        if (totalEl) totalEl.textContent = formatCurrency(total);
+        if (totalEl) totalEl.textContent = money(total);
         return total;
     },
 

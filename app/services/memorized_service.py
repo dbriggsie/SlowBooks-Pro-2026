@@ -139,6 +139,7 @@ def bill_line_of(line) -> BillLineCreate:
         "is_billable": bool(line.is_billable),
         "line_order": line.line_order or 0,
         "use_tax": getattr(line, "use_tax", None),
+        "vat_code": getattr(line, "vat_code", None),
     }
     for key in _DIMENSIONS:
         value = getattr(line, key, None)

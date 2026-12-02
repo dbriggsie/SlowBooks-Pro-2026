@@ -233,6 +233,8 @@ def vendor_summary(vendor_id: int, db: Session = Depends(get_db)):
                 "bill_number": b.bill_number,
                 "total": str(b.total or ZERO),
                 "balance_due": str(b.balance_due or ZERO),
+                # its own currency: a USD bill on AED books reads USD
+                "currency": b.currency,
                 "status": b.status.value if b.status else None,
             }
             for b in bills

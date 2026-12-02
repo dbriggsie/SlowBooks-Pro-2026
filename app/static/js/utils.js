@@ -365,7 +365,8 @@ function compactMoney(v) {
     else if (a >= 1e3) body = (a / 1e3).toFixed(a >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'k';
     else if (a >= 100 || a === Math.round(a)) body = String(Math.round(a));
     else body = a.toFixed(2);
-    return `${n < 0 ? '-' : ''}$${body}`;
+    const home = typeof homeCurrency === 'function' ? homeCurrency() : 'USD';
+    return `${n < 0 ? '-' : ''}${home === 'USD' ? '$' : home + ' '}${body}`;
 }
 
 // A colour as the three channels it shows over the page: a translucent one

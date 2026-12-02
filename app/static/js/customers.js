@@ -510,9 +510,9 @@ const CustomersPage = {
                         <input name="tax_id" ${cw.taxIdAttr} value="${escapeHtml(c.tax_id || '')}"></div>${cw.regionList}
                     <div class="form-group"><label>Credit Limit</label>
                         <input name="credit_limit" type="number" step="0.01" min="0" placeholder="No limit" value="${c.credit_limit || ''}"></div>
-                    <div class="form-group"><label>Sales Tax</label>
+                    <div class="form-group"><label>${cw.uae ? 'VAT' : 'Sales Tax'}</label>
                         <label style="font-weight:normal;"><input type="checkbox" name="tax_exempt" ${c.is_taxable === false ? 'checked' : ''}>
-                            Tax exempt: no sales tax on anything sold to them (a reseller, a church, a school)</label></div>
+                            ${cw.uae ? 'No VAT on anything sold to them (a body outside the scope of UAE VAT)' : 'Tax exempt: no sales tax on anything sold to them (a reseller, a church, a school)'}</label></div>
                     ${id ? `<div class="form-group"><label>Status</label>
                         <label style="font-weight:normal;"><input type="checkbox" name="is_active" ${c.is_active === false ? '' : 'checked'}>
                             Active (an inactive one is left out of the lists you pick from)</label></div>` : ''}

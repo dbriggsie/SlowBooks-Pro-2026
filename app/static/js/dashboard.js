@@ -253,7 +253,7 @@ const DashboardPage = {
         recent_invoices(d) {
             if (!d.items.length) return '<div style="color:var(--gray-500);font-size:12px">No invoices yet.</div>';
             return `<table class="data-table" style="font-size:12px"><thead><tr><th scope="col">#</th><th scope="col">${T('Customer')}</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col" class="amount">Total</th></tr></thead>
-                <tbody>${d.items.map(i => `<tr class="clickable" onclick="InvoicesPage.view(${i.id})"><td>${Terms.isNonprofit() && i.label ? `${escapeHtml(i.label)} ` : ''}${escapeHtml(i.invoice_number)}</td><td>${escapeHtml(i.customer)}</td><td>${escapeHtml(i.date)}</td><td>${escapeHtml(i.status)}</td><td class="amount">${formatCurrency(i.total)}</td></tr>`).join('')}</tbody></table>`;
+                <tbody>${d.items.map(i => `<tr class="clickable" onclick="InvoicesPage.view(${i.id})"><td>${Terms.isNonprofit() && i.label ? `${escapeHtml(i.label)} ` : ''}${escapeHtml(i.invoice_number)}</td><td>${escapeHtml(i.customer)}</td><td>${escapeHtml(i.date)}</td><td>${escapeHtml(i.status)}</td><td class="amount">${typeof SalesLines !== 'undefined' ? SalesLines.money(i.total, i.currency) : formatCurrency(i.total)}</td></tr>`).join('')}</tbody></table>`;
         },
         recent_payments(d) {
             if (!d.items.length) return '<div style="color:var(--gray-500);font-size:12px">No payments yet.</div>';

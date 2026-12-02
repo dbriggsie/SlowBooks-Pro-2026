@@ -78,6 +78,10 @@ BOX_LABELS = {
 }
 
 
+def _d(value) -> Decimal:
+    return Decimal(str(value or 0))
+
+
 def _aed(value, rate) -> Decimal:
     return Decimal(str(value or 0)) * Decimal(str(rate or 1))
 
@@ -181,10 +185,40 @@ def vat_return(db: Session, start: date, end: date) -> dict:
         name = cm.customer.name if cm.customer else ""
         sales.append(("credit_memo", cm, cm.memo_number, name, -1, None))
 
+    # The VAT each document posted, read from its own journal entry (in AED,
+    # as the ledger keeps it): the return ties to 2200 and 1250 to the fils.
+    from app.models.accounts import Account
+    from app.models.transactions import TransactionLine
+    from app.services.vat_codes import INPUT_VAT_ACCOUNT
+
+    def _account(number):
+        row = db.query(Account.id).filter(Account.account_number == number).first()
+        return row[0] if row else None
+
+    output_id = _account("2200")
+    input_id = _account(INPUT_VAT_ACCOUNT[0])
+
+    def posted(doc, account_id):
+        """debit - credit on account_id in the document's own entry, or None
+        when it has none (a document of nothing posts no entry)."""
+        txn_id = getattr(doc, "transaction_id", None)
+        if txn_id is None or account_id is None:
+            return None
+        rows = (
+            db.query(TransactionLine.debit, TransactionLine.credit)
+            .filter(
+                TransactionLine.transaction_id == txn_id,
+                TransactionLine.account_id == account_id,
+            )
+            .all()
+        )
+        return sum((_d(r.debit) - _d(r.credit) for r in rows), ZERO)
+
     for kind, doc, number, name, sign, rate in sales:
         key = (kind, doc.id)
         meta = info(kind, doc, number, name)
         bases = {SR: ZERO, ZR: ZERO, EX: ZERO}
+        unknown = False
         abroad = not is_uae_address(
             doc.customer.bill_country if doc.customer else None, settings
         )
@@ -196,21 +230,21 @@ def vat_return(db: Session, start: date, end: date) -> dict:
                 code = code_for(line.is_taxable, abroad)
             amount = sign * _aed(line.amount, rate)
             if code is None:
-                if line.amount:
-                    unclassified[key] = meta
+                unknown = unknown or bool(line.amount)
                 continue
             if code in bases:
                 bases[code] += amount
-        vat = sign * _aed(doc.tax_amount, rate)
-        if key in unclassified and not bases[SR]:
-            # its VAT cannot be told apart from lines nobody has classified:
-            # the document is listed, and none of it is on the return
-            vat = ZERO
+        if unknown:
+            if doc.tax_amount:
+                # VAT nobody can place: listed, and none of it on the return
+                unclassified[key] = meta
+                continue
+            # no code and no VAT (a credit note from before the codes): there
+            # is nothing to report for the lines nobody classified
+        ledger = posted(doc, output_id)
+        vat = -ledger if ledger is not None else sign * _aed(doc.tax_amount, rate)
         if bases[SR] or vat:
-            target = box_1 or "1a"
-            if box_1 is None:
-                unclassified[key] = {**meta, "reason": "no emirate"}
-            boxes[target].add(key, meta, bases[SR], vat)
+            boxes[box_1 or "1a"].add(key, meta, bases[SR], vat)
         if bases[ZR]:
             boxes["4"].add(key, meta, bases[ZR])
         if bases[EX]:
@@ -249,23 +283,37 @@ def vat_return(db: Session, start: date, end: date) -> dict:
         bases = {P_SR: ZERO, P_BL: ZERO}
         rc_base = ZERO
         rc_vat = ZERO
+        unknown = False
         for line in doc.lines:
             code = getattr(line, "vat_code", None)
             if code is None:
-                if line.amount:
-                    unclassified[key] = meta
+                unknown = unknown or bool(line.amount)
                 continue
             if code in bases:
                 bases[code] += sign * _aed(line.amount, rate)
             elif code == P_RC:
-                # the VAT as the journal posted it: 5% of the line, in AED
                 line_vat = _q(Decimal(str(line.amount or 0)) * rc_rate)
                 rc_base += sign * _aed(line.amount, rate)
                 rc_vat += sign * _aed(line_vat, rate)
+        if unknown and doc.tax_amount:
+            # a purchase from before the codes whose VAT went into the cost:
+            # listed, never claimed
+            unclassified[key] = meta
+            continue
+        # what the entry posted: 2200 holds only the reverse charge here, and
+        # 1250 the reverse charge plus the reclaimable VAT
+        out_ledger = posted(doc, output_id)
+        in_ledger = posted(doc, input_id)
+        if out_ledger is not None:
+            rc_vat = -out_ledger
         if bases[P_SR] or bases[P_BL]:
-            shares = _split_vat(sign * _aed(doc.tax_amount, rate), bases)
+            if in_ledger is not None:
+                reclaimed = in_ledger - rc_vat
+            else:
+                shares = _split_vat(sign * _aed(doc.tax_amount, rate), bases)
+                reclaimed = shares.get(P_SR, ZERO)
             if bases[P_SR]:
-                boxes["9"].add(key, meta, bases[P_SR], shares.get(P_SR, ZERO))
+                boxes["9"].add(key, meta, bases[P_SR], reclaimed)
         if rc_base:
             boxes["3"].add(key, meta, rc_base, rc_vat)
             boxes["10"].add(key, meta, rc_base, rc_vat)
@@ -307,4 +355,15 @@ def vat_return(db: Session, start: date, end: date) -> dict:
             "Boxes 6 and 7 (goods imported through UAE customs) are not kept in "
             "SlowBooks Pro: enter them from your customs declarations.",
         ],
+        # set the emirate under Settings, Company: the standard-rated sales are
+        # in box 1a until it is
+        "warnings": (
+            []
+            if box_1
+            else [
+                "The company's emirate is not set, so its standard-rated sales "
+                "are shown in box 1a (Abu Dhabi). Set the emirate under "
+                "Settings, Company, and run the return again."
+            ]
+        ),
     }

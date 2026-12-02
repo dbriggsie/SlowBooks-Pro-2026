@@ -111,8 +111,18 @@ def _d(v) -> Decimal:
     return Decimal(str(v or 0))
 
 
+# The home currency's code while a check runs, when it is not the dollar
+# ("AED" for a UAE company): its sentences say "AED 450.00", never "$450.00".
+_home_code: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "books_check_home_code", default=""
+)
+
+
 def _money(amount) -> str:
     amount = _q(_d(amount))
+    code = _home_code.get()
+    if code:
+        return f"-{code} {-amount:,.2f}" if amount < 0 else f"{code} {amount:,.2f}"
     return f"-${-amount:,.2f}" if amount < 0 else f"${amount:,.2f}"
 
 
@@ -1396,11 +1406,23 @@ def check_sales_tax(db: Session, as_of: date, t) -> Check:
     ledger check finds, beside the account's balance."""
     from app.routes.reports.payables_tax import sales_tax_report
 
+    from app.services.country import is_uae
+    from app.services.settings_service import get_all_settings
+
+    uae = is_uae(get_all_settings(db))
     name, sub_label, ctl_label = (
         "Sales tax collected less paid = Sales Tax Payable",
         "Collected less paid",
         "Sales Tax Payable",
     )
+    if uae:
+        # a UAE company's 2200 is its output VAT: on its sales, and the
+        # reverse charge it accounts for on services bought abroad
+        name, sub_label, ctl_label = (
+            "VAT on sales and reverse charges less paid = VAT Payable",
+            "VAT charged less paid",
+            "VAT Payable",
+        )
     tax_id = control_accounts.find(db, "2200")
     if tax_id is None:
         return _not_checked(
@@ -1429,6 +1451,15 @@ def check_sales_tax(db: Session, as_of: date, t) -> Check:
     data = sales_tax_report(start, as_of, "accrual", db)
     ledger = data["ledger"] or {}
     sub = _d(data["total_tax"]) - _d(ledger.get("payments"))
+    if uae:
+        # the reverse charge each bill and supplier credit owes, from the
+        # documents (the VAT return's box 3), beside what their entries posted
+        from app.services.vat_return import vat_return
+
+        box_3 = next(
+            b for b in vat_return(db, start, as_of)["boxes"] if b["box"] == "3"
+        )
+        sub += _d(box_3["vat"])
     ctl = _d(ledger.get("balance"))
     words = _account_words(db, tax_id)
 
@@ -1469,6 +1500,9 @@ def check_sales_tax(db: Session, as_of: date, t) -> Check:
                 sign = 1 if kind == "invoice" else -1
                 by_doc[(kind, txn.source_id)] += sign * _d(net)
             elif st.endswith("_void") or st == "sales_tax_payment":
+                continue
+            elif uae and st in ("bill", "vendor_credit"):
+                # a reverse charge, counted from the documents above
                 continue
             elif _q(_d(net)) != ZERO:
                 others.append(
@@ -1512,7 +1546,11 @@ def check_sales_tax(db: Session, as_of: date, t) -> Check:
         ctl_label,
         sub,
         ctl,
-        f"The sales tax charged less the tax paid equals {words}.",
+        (
+            f"The VAT on sales and reverse charges, less the VAT paid, equals {words}."
+            if uae
+            else f"The sales tax charged less the tax paid equals {words}."
+        ),
         "The sales tax charged less the tax paid is {sub} and "
         + words
         + " is {ctl}, {diff} apart. Look at the documents below: an invoice "
@@ -2104,9 +2142,14 @@ def books_check(db: Session, as_of: Optional[date] = None) -> dict:
             )
         )
     )
+    from app.services.pdf_service import home_code_of
+    from app.services.settings_service import get_all_settings
+
+    home = _home_code.set(home_code_of(get_all_settings(db)))
     try:
         return _books_check_rows(db, as_of, today, t)
     finally:
+        _home_code.reset(home)
         _chart_labels.reset(token)
 
 

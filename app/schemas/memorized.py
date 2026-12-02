@@ -52,6 +52,9 @@ class MemorizedLineIn(StrictModel):
     # Use tax (construction), as on Enter Bill's line: null follows the
     # job's rule, true accrues it anyway, false never. A bill line only.
     use_tax: Optional[bool] = None
+    # A UAE company's purchase VAT code, as on Enter Bill's line. A bill line
+    # only.
+    vat_code: Optional[str] = Field(None, max_length=2)
     # a journal line
     debit: Decimal = Decimal("0")
     credit: Decimal = Decimal("0")
@@ -75,6 +78,7 @@ class MemorizedLineIn(StrictModel):
             amount=self.amount,
             line_order=self.line_order,
             use_tax=self.use_tax,
+            vat_code=self.vat_code,
             **self._dimensions(),
         )
 
@@ -285,6 +289,7 @@ class MemorizedLineResponse(BaseModel):
     rate: Optional[RateOut] = None
     amount: Optional[Decimal] = None
     use_tax: Optional[bool] = None
+    vat_code: Optional[str] = None
     debit: Optional[Decimal] = None
     credit: Optional[Decimal] = None
     model_config = {"from_attributes": True}

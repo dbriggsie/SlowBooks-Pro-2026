@@ -1,9 +1,11 @@
 # UAE support — design notes
 
-Status: **phase 1 and 2 built** (deployment, the country switch and the UAE
-foundation). Phases 3 to 5 are planned below. Nothing here changes a US
-company: the country is chosen once, when a company's database is first
-seeded, and a US company sees exactly what it saw before.
+Status: **phases 1 to 4 built**: deployment, the country switch and the UAE
+foundation, VAT codes on sales and purchases, bank details by currency, and
+the VAT 201 return. Next: foreign-currency bank accounts, then Corporate Tax.
+Nothing here changes a US company: the country is chosen once, when a
+company's database is first seeded, and a US company sees exactly what it saw
+before.
 
 The [Canada notes](canada.md) found the same seams; this follows their
 shape: one codebase, a country switch fixed at creation, and the tax engine
@@ -94,6 +96,38 @@ real for EUR and GBP).
 
 None of this is UAE-specific: a US company with a EUR account needs the same.
 Like the tax-code engine, build it as a general feature first.
+
+## Built (phase 3–4)
+
+- **Sales VAT codes** (`vat_codes.py`): SR, ZR, EX, OS on invoice, sales
+  receipt and credit note lines. The taxable flag still decides the money;
+  the code says which kind of supply, and the two always agree. A new line
+  follows the customer: zero-rated abroad, 5% in the UAE.
+- **Purchase VAT codes**: SR (reclaimable, to 1250), RC (reverse charge, DR
+  1250 / CR 2200), NV, BL (stays in the cost) on bills, bills from purchase
+  orders, memorized bills and supplier credit notes. A new line follows the
+  vendor: reverse charge abroad, 5% in the UAE.
+- **Tax invoice and tax credit note** PDFs: both TRNs, VAT per line, a VAT
+  summary by kind, the reason no VAT is charged, and on a foreign-currency
+  invoice its VAT and total in AED with the rate.
+- **Bank details by currency** on invoices (`bank_details_<code>` settings).
+- **VAT 201** (`vat_return.py`, Reports): boxes 1a to 14 in AED, each box's
+  documents, PDF and CSV. Its VAT is read from what each document posted to
+  2200 and 1250, so it ties to the ledger to the fils. The app's own credit
+  notes (a write-off, an early-payment discount) are out of scope, not sales.
+- **Books Check** counts the reverse charge on 2200 for a UAE company.
+
+### Known limits
+
+- **Paying the FTA.** The sales tax "Pay" flow debits 2200 only. A UAE
+  return settles 2200 against 1250: until a VAT settlement entry exists, post
+  it by hand at the end of each period (DR 2200 / CR 1250 / CR bank, the net).
+- **Bad-debt relief** (reclaiming the VAT on an invoice written off after six
+  months) is not modelled: a write-off leaves the original VAT on the return.
+- **Imports of goods** through customs (boxes 6 and 7) come from the customs
+  declarations, not the books.
+- **Expenses, cheques and card charges** carry no VAT code yet: a card-paid
+  foreign service is entered as a bill to get its reverse charge.
 
 ## Phase 3 — the VAT engine (the large piece)
 

@@ -22,6 +22,22 @@ from sqlalchemy.orm import backref, relationship
 from app.database import Base
 
 
+def _home_country(context) -> str:
+    """A new contact's country when nothing set one: the company's own ("AE"
+    on a UAE company's books, app/services/country.py), "US" as it always
+    was. Every path that makes a contact without saying (the Walk-in
+    Customer, a job's customer, an import that names no country) takes it."""
+    from sqlalchemy import text
+
+    try:
+        value = context.connection.execute(
+            text("SELECT value FROM settings WHERE key = 'company_country'")
+        ).scalar()
+    except Exception:  # a database without the settings table yet
+        return "US"
+    return "AE" if str(value or "").strip().upper() == "AE" else "US"
+
+
 class Customer(Base):
     __tablename__ = "customers"
 
@@ -40,7 +56,7 @@ class Customer(Base):
     bill_city = Column(String(100), nullable=True)
     bill_state = Column(String(50), nullable=True)
     bill_zip = Column(String(20), nullable=True)
-    bill_country = Column(String(100), default="US")
+    bill_country = Column(String(100), default=_home_country)
 
     # Shipping address
     ship_address1 = Column(String(200), nullable=True)
@@ -48,7 +64,7 @@ class Customer(Base):
     ship_city = Column(String(100), nullable=True)
     ship_state = Column(String(50), nullable=True)
     ship_zip = Column(String(20), nullable=True)
-    ship_country = Column(String(100), default="US")
+    ship_country = Column(String(100), default=_home_country)
 
     terms = Column(String(50), default="Net 30")
     credit_limit = Column(Numeric(15, 2), nullable=True)
@@ -132,7 +148,7 @@ class Vendor(Base):
     city = Column(String(100), nullable=True)
     state = Column(String(50), nullable=True)
     zip = Column(String(20), nullable=True)
-    country = Column(String(100), default="US")
+    country = Column(String(100), default=_home_country)
 
     terms = Column(String(50), default="Net 30")
     tax_id = Column(String(50), nullable=True)

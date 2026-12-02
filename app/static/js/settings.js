@@ -682,7 +682,7 @@ const SettingsPage = {
                             <select name="default_terms">
                                 ${PaymentTerms.optionsHtml(s.default_terms || 'Net 30')}
                             </select></div>
-                        <div class="form-group"><label>Default Tax Rate (%)</label>
+                        <div class="form-group"><label>Default ${cp.country === 'AE' ? 'VAT' : 'Tax'} Rate (%)</label>
                             <input name="default_tax_rate" type="number" min="0" max="100" step="0.0001"
                                 title="A percent from 0 to 100, up to four decimal places: 8.875 means 8.875%"
                                 value="${escapeHtml(SettingsPage._ratePercent(s.default_tax_rate))}"></div>
@@ -693,7 +693,7 @@ const SettingsPage = {
                                 value="${escapeHtml(s.use_tax_rate ? SettingsPage._ratePercent(s.use_tax_rate) : '')}"></div>` : ''}
                         <div class="form-group full-width"><label for="new-lines-taxable">New lines and items are taxable</label>
                             <select id="new-lines-taxable" name="new_lines_taxable" aria-describedby="new-lines-taxable-help">
-                                <option value="true" ${s.new_lines_taxable !== 'false' ? 'selected' : ''}>Yes: a new line's Tax box starts ticked, and a new item is taxable</option>
+                                <option value="true" ${s.new_lines_taxable !== 'false' ? 'selected' : ''}>${cp.country === 'AE' ? "Yes: a new line in the UAE starts at 5% VAT, and a new item is taxable" : "Yes: a new line's Tax box starts ticked, and a new item is taxable"}</option>
                                 <option value="false" ${s.new_lines_taxable === 'false' ? 'selected' : ''}>No: new lines and new items start untaxed</option>
                             </select>
                         </div>

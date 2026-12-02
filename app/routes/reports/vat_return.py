@@ -5,7 +5,6 @@
 # ============================================================================
 
 import calendar
-import csv
 import io
 from datetime import date
 
@@ -144,7 +143,10 @@ def vat_201_csv(
 
     data = vat_201(start_date, end_date, db)
     out = io.StringIO()
-    w = csv.writer(out)
+    # every text cell made safe for a spreadsheet (a name like "=HYPERLINK(...")
+    from app.services.csv_export import _SafeWriter
+
+    w = _SafeWriter(out)
     w.writerow(["VAT 201", data["start"], data["end"], data["emirate"] or ""])
     w.writerow(["Box", "Description", "Amount (AED)", "VAT (AED)"])
     for box in data["boxes"]:

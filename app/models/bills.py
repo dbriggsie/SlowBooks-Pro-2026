@@ -18,6 +18,7 @@ from sqlalchemy import (
     Text,
     Enum,
     ForeignKey,
+    event,
     Index,
     false,
     func,
@@ -229,3 +230,12 @@ class BillPaymentAllocation(Base):
 
     bill_payment = relationship("BillPayment", back_populates="allocations")
     bill = relationship("Bill", backref="payment_allocations")
+
+
+@event.listens_for(BillLine, "before_insert")
+def _purchase_line_vat_code(_mapper, connection, target):
+    """A UAE company's purchase line the app made itself takes the VAT code
+    its document says (vat_codes.fill_purchase_line_vat_code)."""
+    from app.services.vat_codes import fill_purchase_line_vat_code
+
+    fill_purchase_line_vat_code(connection, target, Bill.__table__, "bill_id")
