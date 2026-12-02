@@ -51,6 +51,7 @@ def resolve_rate(
         rate = Decimal(str(provided_rate))
         if rate <= 0:
             raise HTTPException(status_code=400, detail="Exchange rate must be > 0")
+        refuse_rate_off_the_peg(code, home, rate)
         return code, rate
     from app.services.fx_service import get_rate
 
@@ -62,6 +63,33 @@ def resolve_rate(
         detail=(
             f"No exchange rate available for {code}->{home}; "
             f"supply exchange_rate explicitly"
+        ),
+    )
+
+
+# How far a typed USD/AED rate may sit from the peg (3.6725): a bank's own
+# buying or selling rate is within a fraction of a percent of it. A rate of 1,
+# the form's old default, is a document booked at a quarter of its value.
+PEG_TOLERANCE = Decimal("0.02")
+
+
+def refuse_rate_off_the_peg(code: str, home: str, rate: Decimal) -> None:
+    """422 for a USD document on AED books (or the other way round) at a
+    rate nowhere near the peg: the dirham has been fixed to the dollar since
+    1997, so a rate of 1 is a mistake, never a market."""
+    from app.services.country import AED_PER_USD
+
+    if {code, home} != {"USD", "AED"}:
+        return
+    expected = AED_PER_USD if code == "USD" else Decimal("1") / AED_PER_USD
+    if abs(rate - expected) / expected <= PEG_TOLERANCE:
+        return
+    raise HTTPException(
+        status_code=422,
+        detail=(
+            f"The exchange rate {rate} {code} to {home} is far from the peg: "
+            f"1 USD = {AED_PER_USD} AED. Enter the rate the bank used, or "
+            "leave it empty to book at the peg."
         ),
     )
 

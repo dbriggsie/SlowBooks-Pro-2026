@@ -2645,11 +2645,23 @@ function jobIdFromForm(form) {
 // Selecting a foreign currency prefills the rate from /api/fx/rate
 // (Bank of Canada feed); the operator can always override.
 // ---------------------------------------------------------------------------
-const CURRENCIES = ['USD', 'CAD', 'EUR', 'GBP', 'AUD', 'JPY', 'CHF', 'MXN', 'INR', 'CNY'];
+const CURRENCIES = ['USD', 'AED', 'CAD', 'EUR', 'GBP', 'AUD', 'JPY', 'CHF', 'MXN', 'INR', 'CNY', 'SAR'];
+
+// The company's home currency (settings.home_currency): what a new document
+// starts in, at rate 1. It was always USD, so a UAE company's every new
+// invoice and bill opened as a USD document at rate 1.
+function homeCurrency() {
+    const s = (typeof App !== 'undefined' && App && App.settings) || {};
+    return String(s.home_currency || 'USD').trim().toUpperCase() || 'USD';
+}
 
 function currencyFormGroupsHtml(selected, rate) {
-    const sel = (selected || 'USD').toUpperCase();
-    const opts = CURRENCIES.map(c => `<option ${c === sel ? 'selected' : ''}>${c}</option>`).join('');
+    const home = homeCurrency();
+    const sel = (selected || home).toUpperCase();
+    // the home currency first, then the rest; whichever is chosen is listed
+    const list = [home].concat(CURRENCIES.filter(c => c !== home));
+    if (!list.includes(sel)) list.push(sel);
+    const opts = list.map(c => `<option ${c === sel ? 'selected' : ''}>${c}</option>`).join('');
     return `<div class="form-group"><label>Currency</label>
             <select name="currency" onchange="prefillFxRate(this)">${opts}</select></div>
         <div class="form-group"><label>Exchange Rate</label>

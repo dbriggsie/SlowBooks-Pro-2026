@@ -591,7 +591,7 @@ const BillsPage = {
         const chosen = l.vat_code ? ' data-touched="1"' : '';
         const opts = BillsPage.VAT_CODES.map(([v, label]) =>
             `<option value="${v}" ${v === code ? 'selected' : ''}>${label}</option>`).join('');
-        return `<td><select class="line-vat" aria-label="VAT on this line" title="5% reclaimable; reverse charge for a service bought abroad; no VAT; 5% not reclaimable"${chosen} onchange="this.dataset.touched='1'; BillsPage.recalc()">${opts}</select></td>`;
+        return `<td><select class="line-vat" style="min-width:140px;" aria-label="VAT on this line" title="5% reclaimable; reverse charge for a service bought abroad; no VAT; 5% not reclaimable"${chosen} onchange="this.dataset.touched='1'; BillsPage.recalc()">${opts}</select></td>`;
     },
     // the vendor moved: lines nobody chose a VAT code for follow it
     vatFollowVendor() {
