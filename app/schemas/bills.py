@@ -60,9 +60,35 @@ class BillLineCreate(StrictModel):
     quantity: Optional[float] = None
     rate: Optional[float] = None
     amount: Optional[float] = None
+    # A UAE company's purchase VAT code (app/services/vat_codes.py): SR 5%
+    # reclaimable, RC reverse charge, NV no VAT, BL 5% not reclaimable. Left
+    # out on a UAE company's books: SR on a bill with VAT, else NV.
+    vat_code: Optional[str] = Field(None, max_length=2)
+    # Set from vat_code; whether the document's rate applies to the line.
+    is_taxable: Optional[bool] = None
     line_order: int = 0
 
     _cost_type = field_validator("cost_type")(clean_line_cost_type)
+
+    @field_validator("vat_code", mode="before")
+    @classmethod
+    def _purchase_vat_code(cls, value):
+        from app.services.vat_codes import VatCodeError, normalize_purchase_code
+
+        try:
+            return normalize_purchase_code(value)
+        except VatCodeError as exc:
+            raise ValueError(str(exc)) from None
+
+    @model_validator(mode="after")
+    def _vat_code_sets_the_flag(self):
+        # A UAE line's purchase VAT code decides whether the bill's rate
+        # falls on it (SR and BL do), so the totals follow the code.
+        if self.vat_code:
+            from app.services.vat_codes import purchase_taxed
+
+            self.is_taxable = purchase_taxed(self.vat_code)
+        return self
 
     @model_validator(mode="after")
     def _price_the_line(self):
@@ -134,6 +160,7 @@ class BillLineResponse(BaseModel):
     function: Optional[str] = None
     is_billable: bool = False
     use_tax: Optional[bool] = None
+    vat_code: Optional[str] = None
     description: Optional[str] = None
     quantity: Decimal = Decimal("0")
     rate: RateOut = Decimal("0")

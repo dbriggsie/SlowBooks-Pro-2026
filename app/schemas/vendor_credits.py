@@ -1,7 +1,13 @@
 from datetime import date as dt_date, datetime
 from decimal import Decimal
 from typing import Optional
-from pydantic import BaseModel, field_validator, model_validator, field_serializer
+from pydantic import (
+    BaseModel,
+    field_validator,
+    model_validator,
+    field_serializer,
+    Field,
+)
 
 from app.schemas.common import (
     check_line_fits,
@@ -28,9 +34,35 @@ class VendorCreditLineCreate(StrictModel):
     class_id: Optional[int] = None
     cost_code_id: Optional[int] = None
     cost_type: Optional[str] = None
+    # A UAE company's purchase VAT code (app/services/vat_codes.py): SR 5%
+    # reclaimable, RC reverse charge, NV no VAT, BL 5% not reclaimable. Left
+    # out on a UAE company's books: SR on a bill with VAT, else NV.
+    vat_code: Optional[str] = Field(None, max_length=2)
+    # Set from vat_code; whether the document's rate applies to the line.
+    is_taxable: Optional[bool] = None
     line_order: int = 0
 
     _cost_type = field_validator("cost_type")(clean_line_cost_type)
+
+    @field_validator("vat_code", mode="before")
+    @classmethod
+    def _purchase_vat_code(cls, value):
+        from app.services.vat_codes import VatCodeError, normalize_purchase_code
+
+        try:
+            return normalize_purchase_code(value)
+        except VatCodeError as exc:
+            raise ValueError(str(exc)) from None
+
+    @model_validator(mode="after")
+    def _vat_code_sets_the_flag(self):
+        # A UAE line's purchase VAT code decides whether the bill's rate
+        # falls on it (SR and BL do), so the totals follow the code.
+        if self.vat_code:
+            from app.services.vat_codes import purchase_taxed
+
+            self.is_taxable = purchase_taxed(self.vat_code)
+        return self
 
     @model_validator(mode="after")
     def _check_non_negative(self):
@@ -56,6 +88,7 @@ class VendorCreditLineResponse(BaseModel):
     class_id: Optional[int] = None
     cost_code_id: Optional[int] = None
     cost_type: Optional[str] = None
+    vat_code: Optional[str] = None
     line_order: int = 0
     model_config = {"from_attributes": True}
 

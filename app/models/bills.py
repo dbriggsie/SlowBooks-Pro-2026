@@ -155,6 +155,10 @@ class BillLine(Base):
     # first accrues; an edit re-posts at it, not at today's setting. None for
     # a line that accrued none.
     use_tax_rate = Column(Numeric(7, 6), nullable=True)
+    # A UAE company's purchase VAT code (app/services/vat_codes.py): SR 5%
+    # reclaimable, RC reverse charge, NV no VAT, BL 5% not reclaimable. It
+    # decided how the line posted; NULL on a US company's books.
+    vat_code = Column(String(2), nullable=True)
 
     bill = relationship("Bill", back_populates="lines")
     item = relationship("Item")

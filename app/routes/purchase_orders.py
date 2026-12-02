@@ -867,6 +867,16 @@ def convert_to_bill(
     tax_amount = _q(subtotal * tax_rate)
     total = _q(subtotal + tax_amount)
     tax_shares = spread(tax_amount, amounts)
+    # A UAE company's bill takes each line's VAT the way a bill entered by
+    # hand does (vat_codes.py): reclaimable input VAT on a PO that carries
+    # VAT, none on one that does not. A reverse charge is chosen on the bill.
+    from app.services.country import is_uae
+    from app.services.settings_service import get_all_settings
+    from app.services.vat_codes import purchase_line_vat, resolve_purchase_code
+
+    po_vat_code = resolve_purchase_code(
+        is_uae(get_all_settings(db)), None, tax_amount > 0
+    )
 
     # Where each line posts, decided before anything is written so a refused
     # line leaves no bill behind.
@@ -959,6 +969,7 @@ def convert_to_bill(
     journal_lines: list[dict] = []
     inv_receipts: list[tuple] = []
     for poline, item, amt, share, posting_acct in plan:
+        share, vat_lines = purchase_line_vat(db, po_vat_code, amt, share)
         full_amt = _q(Decimal(str(poline.amount or 0)))
         # Bill line keeps the PO line's quantity/rate when it bills the line
         # in one go; a partial draw stores the dollars as a single unit.
@@ -979,6 +990,7 @@ def convert_to_bill(
             quantity=qty,
             rate=rate,
             amount=amt,
+            vat_code=po_vat_code,
             line_order=poline.line_order,
         )
         db.add(bill_line)
@@ -1011,6 +1023,7 @@ def convert_to_bill(
                 journal_lines.extend(
                     use_tax_lines(db, journal_lines[-1], accrual, job_id, ut_rate)
                 )
+            journal_lines.extend(vat_lines)
 
     if journal_lines:
         # A/P takes the net; retainage held rides on 2050 (#553).

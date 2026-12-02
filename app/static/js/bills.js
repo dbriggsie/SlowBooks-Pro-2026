@@ -397,6 +397,7 @@ const BillsPage = {
                 if (!sel.disabled && !sel.value) sel.value = BillsPage._defaultExpenseAccountId;
             });
         }
+        BillsPage.vatFollowVendor();
     },
 
     // The panel beside the form (#601): what the vendor is owed, its last
@@ -492,12 +493,13 @@ const BillsPage = {
                 </div>
                 <h3 style="margin:12px 0 8px;font-size:14px;">Line Items</h3>
                 <div class="table-container table-container--scroll"><table class="line-items-table bill-lines-table">
-                    <thead><tr><th scope="col">Item</th><th scope="col" title="Where the line is recorded">Account</th><th scope="col">Description</th>${CostCodes.headHtml()}${CostTypes.headHtml()}${BillsPage.useTaxHeadHtml()}${Nonprofit.headHtml()}<th scope="col" title="Billable to the job's customer">Bill?</th><th scope="col" class="col-qty">Qty</th><th scope="col" class="col-rate">Rate</th><th scope="col" class="col-amount">Amount</th></tr></thead>
+                    <thead><tr><th scope="col">Item</th><th scope="col" title="Where the line is recorded">Account</th><th scope="col">Description</th>${CostCodes.headHtml()}${CostTypes.headHtml()}${BillsPage.useTaxHeadHtml()}${Nonprofit.headHtml()}${BillsPage.vatHeadHtml()}<th scope="col" title="Billable to the job's customer">Bill?</th><th scope="col" class="col-qty">Qty</th><th scope="col" class="col-rate">Rate</th><th scope="col" class="col-amount">Amount</th></tr></thead>
                     <tbody id="bill-lines">${bill ? '' : BillsPage.lineHtml(0)}</tbody>
                 </table></div>
                 <button type="button" class="btn btn-sm btn-secondary" style="margin-top:8px;" onclick="BillsPage.addLine()">+ Add Line</button>
                 <div class="invoice-totals">
-                    ${BillsPage._taxRate ? `<div class="total-row"><span class="label">Subtotal</span><span class="value" id="bill-subtotal">$0.00</span></div>
+                    ${BillsPage.vatOn() ? `<div class="total-row"><span class="label">Subtotal</span><span class="value" id="bill-subtotal">$0.00</span></div>
+                    <div class="total-row" title="The VAT the supplier charged on the 5% lines; a reverse charge adds nothing to what you owe them"><span class="label">VAT</span><span class="value" id="bill-tax">$0.00</span></div>` : BillsPage._taxRate ? `<div class="total-row"><span class="label">Subtotal</span><span class="value" id="bill-subtotal">$0.00</span></div>
                     <div class="total-row" title="Part of what the goods cost: it posts with the lines, not to Sales Tax Payable"><span class="label">Tax (${Number((BillsPage._taxRate * 100).toFixed(4))}%)</span><span class="value" id="bill-tax">$0.00</span></div>` : ''}
                     <div class="total-row grand-total"><span class="label">Total</span><span class="value" id="bill-total">$0.00</span></div>
                 </div>
@@ -555,12 +557,48 @@ const BillsPage = {
                 <td><select class="line-item" onchange="BillsPage.itemSelected(this)">${ItemQuickAdd.options(BillsPage._items, l.item_id)}</select></td>
                 <td>${AccountQuickAdd.picker(`<select class="line-account"${stock ? ' disabled title="Stock items are recorded in Inventory"' : ''}><option value="">Choose...</option>${acctOpts}</select>`, 'bill', { disabled: stock })}</td>
                 <td><input class="line-desc" value="${escapeHtml(l.description || '')}"></td>
-                ${CostCodes.cellHtml('line-cost-code', l.cost_code_id)}${CostTypes.cellHtml('line-cost-type', l.cost_type)}${BillsPage.useTaxCellHtml(l)}${Nonprofit.cellHtml('line-function', l.function, l.class_id)}
+                ${CostCodes.cellHtml('line-cost-code', l.cost_code_id)}${CostTypes.cellHtml('line-cost-type', l.cost_type)}${BillsPage.useTaxCellHtml(l)}${Nonprofit.cellHtml('line-function', l.function, l.class_id)}${BillsPage.vatCellHtml(l)}
                 <td style="text-align:center;"><input type="checkbox" class="line-billable" title="Billable"${l.is_billable ? ' checked' : ''}></td>
                 <td><input class="line-qty" type="number" step="0.0001" value="${qty}" oninput="BillsPage.qtyChanged(this)"></td>
                 <td><input class="line-rate money" type="number" step="0.0001" value="${rate}" oninput="BillsPage.recalc()"></td>
                 <td class="col-amount line-amount"><input class="line-amt money" type="number" step="0.01" value="${amount}" title="The line's amount; type a quantity and rate instead to price it" oninput="BillsPage.recalc()" onchange="BillsPage.amtChanged(this)"></td>
             </tr>`;
+    },
+
+    // A UAE company's VAT on a purchase line (app/services/vat_codes.py): 5%
+    // reclaimable (input VAT), reverse charge (a service bought abroad), no
+    // VAT, or 5% not reclaimable. A line nobody has chosen for follows the
+    // vendor: reverse charge for one abroad, 5% reclaimable in the UAE. A US
+    // company's bill has no VAT column.
+    VAT_CODES: [['SR', '5% reclaimable'], ['RC', 'Reverse charge'], ['NV', 'No VAT'], ['BL', '5% not reclaimable']],
+    vatOn() {
+        const s = (typeof App !== 'undefined' && App && App.settings) || {};
+        return !!(s.country_profile && s.country_profile.country === 'AE');
+    },
+    vatHeadHtml() {
+        return BillsPage.vatOn() ? '<th scope="col" title="VAT on this line">VAT</th>' : '';
+    },
+    vendorAbroad() {
+        const picker = document.querySelector('#bill-vendor');
+        const id = picker ? picker.value : null;
+        const v = (BillsPage._vendors || []).find(x => x.id == id);
+        const c = String((v && v.country) || '').trim().toUpperCase();
+        return !!c && !['AE', 'UAE', 'ARE', 'UNITED ARAB EMIRATES'].includes(c);
+    },
+    vatCellHtml(l) {
+        if (!BillsPage.vatOn()) return '';
+        const code = l.vat_code || (BillsPage.vendorAbroad() ? 'RC' : 'SR');
+        const chosen = l.vat_code ? ' data-touched="1"' : '';
+        const opts = BillsPage.VAT_CODES.map(([v, label]) =>
+            `<option value="${v}" ${v === code ? 'selected' : ''}>${label}</option>`).join('');
+        return `<td><select class="line-vat" aria-label="VAT on this line" title="5% reclaimable; reverse charge for a service bought abroad; no VAT; 5% not reclaimable"${chosen} onchange="this.dataset.touched='1'; BillsPage.recalc()">${opts}</select></td>`;
+    },
+    // the vendor moved: lines nobody chose a VAT code for follow it
+    vatFollowVendor() {
+        if (!BillsPage.vatOn()) return;
+        const code = BillsPage.vendorAbroad() ? 'RC' : 'SR';
+        document.querySelectorAll('#bill-lines .line-vat').forEach(sel => { if (!sel.dataset.touched) sel.value = code; });
+        BillsPage.recalc();
     },
 
     // The Use tax box (construction, beside Cost Type). Unticked, the line
@@ -709,9 +747,12 @@ const BillsPage = {
 
     recalc() {
         let subtotal = 0;
+        let vatBase = 0;
         $$('#bill-lines tr').forEach(row => {
             const amount = BillsPage.lineAmount(row);
             subtotal += amount;
+            const vat = row.querySelector('.line-vat');
+            if (vat && (vat.value === 'SR' || vat.value === 'BL')) vatBase += PurchaseLines.cents(amount);
             // a priced line's Amount box shows quantity x rate and takes no
             // typing; one with neither is the box itself
             const amountInput = row.querySelector('.line-amt');
@@ -722,8 +763,12 @@ const BillsPage = {
             }
         });
         subtotal = PurchaseLines.cents(subtotal);
-        // the tax as the server works it: the rate on the subtotal, to the cent
-        const tax = PurchaseLines.cents(subtotal * (BillsPage._taxRate || 0));
+        // the tax as the server works it: the rate on the subtotal, to the cent;
+        // a UAE bill's VAT is its rate (5% unless the bill has its own) on the
+        // lines that carry VAT
+        const tax = BillsPage.vatOn()
+            ? PurchaseLines.cents(vatBase * (BillsPage._taxRate || 0.05))
+            : PurchaseLines.cents(subtotal * (BillsPage._taxRate || 0));
         const total = PurchaseLines.cents(subtotal + tax);
         const subEl = $('#bill-subtotal');
         if (subEl) subEl.textContent = formatCurrency(subtotal);
@@ -870,6 +915,7 @@ const BillsPage = {
                 ...Nonprofit.linePayload(row, 'line-function'),
                 is_billable: !!row.querySelector('.line-billable')?.checked,
                 use_tax: BillsPage.useTaxFromRow(row),
+                vat_code: row.querySelector('.line-vat')?.value || null,
                 line_order: i,
             });
         });

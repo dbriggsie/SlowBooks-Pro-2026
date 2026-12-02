@@ -24,6 +24,8 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from sqlalchemy import select
 
 SR, ZR, EX, OS = "SR", "ZR", "EX", "OS"
@@ -170,3 +172,150 @@ def fill_line_vat_code(connection, line, parent_table, parent_key, taxed=None):
     if code not in VAT_CODES and flag is None:
         flag = True
     line.vat_code = code_for(flag, _customer_abroad(connection, customer_id), code)
+
+
+# ============================================================================
+# Purchases: the VAT on a bill line, a supplier's credit note line.
+#
+#   SR  the supplier charged 5% and it is reclaimable: the line's cost is its
+#       net amount, and its share of the bill's VAT is debited to 1250 VAT
+#       Recoverable (input VAT), VAT 201 box 9
+#   RC  reverse charge: a service bought from a supplier abroad, who charges
+#       no UAE VAT. The buyer accounts for it: DR 1250 / CR 2200 at 5% of the
+#       line, boxes 3 and 10, nil to pay for a business that may reclaim it
+#   NV  no VAT: a supplier that is not registered, an exempt or zero-rated
+#       purchase, something outside the scope; nothing on the return
+#   BL  blocked: VAT was charged but may not be reclaimed (entertainment,
+#       a car for private use); it stays in the line's cost, as US sales tax
+#       on a purchase always has
+#
+# A US company's purchase lines carry no code and post as they always have
+# (the tax spread into the cost). On a UAE company's books a line saved
+# without one takes SR on a bill that carries VAT and NV on one that does
+# not (resolve_purchase_code); RC is only ever chosen, never guessed.
+# ============================================================================
+
+P_SR, P_RC, P_NV, P_BL = "SR", "RC", "NV", "BL"
+PURCHASE_CODES = {
+    P_SR: "5% reclaimable",
+    P_RC: "Reverse charge (imported service)",
+    P_NV: "No VAT",
+    P_BL: "5% not reclaimable",
+}
+INPUT_VAT_ACCOUNT = ("1250", "VAT Recoverable (Input VAT)")
+
+
+def normalize_purchase_code(value) -> str | None:
+    text = str(value or "").strip().upper()
+    if not text:
+        return None
+    if text not in PURCHASE_CODES:
+        raise VatCodeError(
+            f"'{value}' is not a purchase VAT code: use SR (5% reclaimable), RC "
+            "(reverse charge), NV (no VAT) or BL (5% not reclaimable)."
+        )
+    return text
+
+
+def purchase_taxed(code: str | None) -> bool:
+    """Whether the supplier's VAT (the bill's rate) falls on the line: SR and
+    BL, and a line with no code (a US company's, as always)."""
+    return code in (None, P_SR, P_BL)
+
+
+def resolve_purchase_code(uae: bool, code: str | None, bill_taxed: bool):
+    """The code a purchase line is posted and stored with."""
+    if not uae:
+        return None
+    if code in PURCHASE_CODES:
+        return code
+    return P_SR if bill_taxed else P_NV
+
+
+def reverse_charge_rate() -> "Decimal":
+    from decimal import Decimal
+
+    from app.services.country import UAE_VAT_RATE_PERCENT
+
+    return Decimal(UAE_VAT_RATE_PERCENT) / 100
+
+
+def input_vat_account_id(db) -> int:
+    """1250 VAT Recoverable: found by its number (a bookkeeper may rename
+    it), else by name, else made."""
+    from app.models.accounts import Account, AccountType
+    from app.services.accounting import ensure_account
+
+    number, name = INPUT_VAT_ACCOUNT
+    acct = (
+        db.query(Account)
+        .filter(
+            Account.account_number == number, Account.account_type == AccountType.ASSET
+        )
+        .first()
+    )
+    if acct is None:
+        acct = ensure_account(
+            db, number, name, AccountType.ASSET, detail_type="other_current_asset"
+        )
+    return acct.id
+
+
+def purchase_line_vat(db, code, amount, tax_share, sign=1):
+    """How a purchase line's VAT posts: (what its own debit carries beyond
+    its amount, the extra journal lines). ``sign`` is 1 for a bill (debits)
+    and -1 for a supplier's credit note (the mirror, credits).
+
+    SR: the share goes to 1250, the line carries none. RC: DR 1250 / CR 2200
+    at 5% of the line. BL, and a line with no code: the share stays in the
+    line, as before. NV: nothing."""
+    from decimal import Decimal
+
+    from app.services.accounting import _q, get_sales_tax_account_id
+
+    zero = Decimal("0")
+    share = Decimal(str(tax_share or 0))
+    if code in (None, P_BL):
+        return share, []
+    if code == P_NV:
+        return zero, []
+
+    def entry(account_id, value, description):
+        # a positive value is a debit on a bill; a credit note is the mirror
+        signed = _q(value) * sign
+        return {
+            "account_id": account_id,
+            "debit": signed if signed > 0 else zero,
+            "credit": -signed if signed < 0 else zero,
+            "description": description,
+        }
+
+    if code == P_SR:
+        if share == 0:
+            return zero, []
+        return zero, [entry(input_vat_account_id(db), share, "Input VAT")]
+    # reverse charge
+    vat = _q(Decimal(str(amount or 0)) * reverse_charge_rate())
+    if vat == 0:
+        return zero, []
+    return zero, [
+        entry(input_vat_account_id(db), vat, "Input VAT, reverse charge"),
+        entry(get_sales_tax_account_id(db), -vat, "Output VAT, reverse charge"),
+    ]
+
+
+def purchase_rate(db, lines, rate):
+    """The rate a UAE bill's VAT is worked out at: the one sent, else, when a
+    line carries VAT (SR or BL) and none was sent, the company's VAT rate. A
+    bill from a supplier abroad (RC, NV lines) keeps nil. A US company's rate
+    is the one sent, always."""
+    if rate:
+        return rate
+    if not any(getattr(ln, "vat_code", None) in (P_SR, P_BL) for ln in lines):
+        return rate
+    from app.services.country import is_uae
+    from app.services.settings_service import get_all_settings
+
+    if not is_uae(get_all_settings(db)):
+        return rate
+    return float(reverse_charge_rate())

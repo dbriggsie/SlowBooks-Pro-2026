@@ -121,7 +121,11 @@ def create_vendor_credit(data: VendorCreditCreate, db: Session = Depends(get_db)
                 detail="That bill belongs to a different vendor.",
             )
 
-    subtotal, tax_amount, total = compute_line_totals(data.lines, data.tax_rate)
+    # a UAE credit with VAT on a line and no rate sent: the company's 5%
+    from app.services.vat_codes import purchase_rate
+
+    tax_rate = purchase_rate(db, data.lines, data.tax_rate)
+    subtotal, tax_amount, total = compute_line_totals(data.lines, tax_rate)
     # lines that fit can still come past the column once tax is added
     refuse_total_past_column(subtotal, tax_amount, total)
     if total <= 0:
@@ -152,7 +156,7 @@ def create_vendor_credit(data: VendorCreditCreate, db: Session = Depends(get_db)
             original_bill_id=data.original_bill_id,
             ref_number=data.ref_number,
             subtotal=subtotal,
-            tax_rate=data.tax_rate,
+            tax_rate=tax_rate,
             tax_amount=tax_amount,
             total=total,
             balance_remaining=total,
@@ -187,10 +191,30 @@ def create_vendor_credit(data: VendorCreditCreate, db: Session = Depends(get_db)
     # The mirror of a bill: tax on a purchase was part of what the lines
     # cost, so the tax coming back reduces those same lines. It never
     # credits Sales Tax Payable, which is the tax owed on sales.
-    tax_shares = spread(tax_amount, amounts)
+    # A UAE company's line by its VAT code (vat_codes.py), the mirror of a
+    # bill's: reclaimable VAT coming back leaves 1250, a reverse charge is
+    # undone on both sides, a blocked share comes off the cost as above.
+    from app.services.country import is_uae
+    from app.services.settings_service import get_all_settings
+    from app.services.vat_codes import (
+        purchase_line_vat,
+        purchase_taxed,
+        resolve_purchase_code,
+    )
+
+    uae = is_uae(get_all_settings(db))
+    codes = [
+        resolve_purchase_code(uae, ln.vat_code, tax_amount > 0) for ln in data.lines
+    ]
+    tax_shares = spread(
+        tax_amount, [a if purchase_taxed(c) else 0 for a, c in zip(amounts, codes)]
+    )
 
     for i, line_data in enumerate(data.lines):
         amt = amounts[i]
+        cost_share, vat_lines = purchase_line_vat(
+            db, codes[i], amt, tax_shares[i], sign=-1
+        )
         # The line's cost type, validated and filled from the code when blank.
         eff_cost_type = line_cost_type(db, line_data.cost_code_id, line_data.cost_type)
         item = None
@@ -220,7 +244,7 @@ def create_vendor_credit(data: VendorCreditCreate, db: Session = Depends(get_db)
                         item,
                         Decimal(str(line_data.quantity)),
                         unit_cost_with_tax(
-                            amt, tax_shares[i], line_data.quantity, line_data.rate
+                            amt, cost_share, line_data.quantity, line_data.rate
                         ),
                         i + 1,
                     )
@@ -254,6 +278,7 @@ def create_vendor_credit(data: VendorCreditCreate, db: Session = Depends(get_db)
                 class_id=line_data.class_id,
                 cost_code_id=line_data.cost_code_id,
                 cost_type=eff_cost_type,
+                vat_code=codes[i],
                 line_order=i,
             )
         )
@@ -263,7 +288,7 @@ def create_vendor_credit(data: VendorCreditCreate, db: Session = Depends(get_db)
                 {
                     "account_id": posting_acct,
                     "debit": Decimal("0"),
-                    "credit": amt + tax_shares[i],
+                    "credit": amt + cost_share,
                     "description": line_data.description or "",
                     "job_id": line_data.job_id,
                     "class_id": line_data.class_id,
@@ -271,6 +296,7 @@ def create_vendor_credit(data: VendorCreditCreate, db: Session = Depends(get_db)
                     "cost_type": eff_cost_type,
                 }
             )
+            journal_lines.extend(vat_lines)
 
     ap_id = get_ap_account_id(db)
     journal_lines.append(
