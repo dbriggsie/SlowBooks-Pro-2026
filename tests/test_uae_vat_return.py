@@ -268,7 +268,11 @@ def test_more_reclaimed_than_owed_is_a_refund(client, db_session, uae):
     assert r["refund_due"] is True
 
 
-def test_a_line_without_a_code_is_listed_not_dropped(client, db_session, uae):
+def test_an_invoice_from_before_the_codes_counts_by_its_tax_flag(
+    client, db_session, uae
+):
+    from sqlalchemy import text
+
     local = _customer(client, "Al Reem Holdings LLC")
     inv = _post(
         client,
@@ -276,16 +280,53 @@ def test_a_line_without_a_code_is_listed_not_dropped(client, db_session, uae):
         {
             "customer_id": local,
             "date": "2026-10-15",
-            "lines": [{"description": "Imported", "quantity": 1, "rate": 100}],
+            "lines": [{"description": "Old work", "quantity": 1, "rate": 100}],
         },
     )
-    # an import that wrote no code
-    from sqlalchemy import text
-
+    # saved before the codes existed: the column is empty, the flag is set
     db_session.execute(
         text("UPDATE invoice_lines SET vat_code = NULL WHERE invoice_id = :i"),
         {"i": inv["id"]},
     )
     db_session.expire_all()
     r = vat_return(db_session, *Q4)
-    assert [d["number"] for d in r["unclassified"]] == [inv["invoice_number"]]
+    assert (_box(r, "1a")["amount"], _box(r, "1a")["vat"]) == (
+        Decimal("100.00"),
+        Decimal("5.00"),
+    )
+    assert r["unclassified"] == []
+
+
+def test_a_document_nobody_can_classify_is_listed_and_left_off(client, db_session, uae):
+    from sqlalchemy import text
+
+    local = _customer(client, "Al Reem Holdings LLC")
+    cm = _post(
+        client,
+        "/api/credit-memos",
+        {
+            "customer_id": local,
+            "date": "2026-10-20",
+            "lines": [
+                {
+                    "description": "Old credit",
+                    "quantity": 1,
+                    "rate": 100,
+                    "vat_code": "SR",
+                }
+            ],
+        },
+    )
+    # a credit note line keeps no taxable flag: with no code it cannot be told
+    db_session.execute(
+        text("UPDATE credit_memo_lines SET vat_code = NULL WHERE credit_memo_id = :i"),
+        {"i": cm["id"]},
+    )
+    db_session.expire_all()
+    r = vat_return(db_session, *Q4)
+    assert [d["number"] for d in r["unclassified"]] == [cm["memo_number"]]
+    # neither its amount nor its VAT is on the return
+    assert (_box(r, "1a")["amount"], _box(r, "1a")["vat"]) == (
+        Decimal("0"),
+        Decimal("0"),
+    )

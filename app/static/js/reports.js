@@ -27,6 +27,7 @@ const ReportsPage = {
         'ar-aging':             { label: () => T('Accounts Receivable Aging'), open: (p) => ReportsPage.arAging(p), asOf: true },
         'ap-aging':             { label: 'Accounts Payable Aging',    open: (p) => ReportsPage.apAging(p), asOf: true },
         'sales-tax':            { label: 'Sales Tax Report',   open: (p) => ReportsPage.salesTax(p) },
+        'vat-201':              { label: 'VAT Return (VAT 201)', open: (p) => ReportsPage.vat201(p) },
         'general-ledger':       { label: 'General Ledger',     open: (p) => ReportsPage.generalLedger(p), keep: ['class_id'] },
         'income-by-customer':   { label: () => T('Income by Customer'), open: (p) => ReportsPage.incomeByCustomer(p) },
         'past-customers':       { label: () => Terms.text('Past customers'), open: (p) => ReportsPage.pastCustomers(p) },
@@ -431,6 +432,7 @@ const ReportsPage = {
             card('ar-aging', T('A/R Aging'), 'Outstanding receivables by age'),
             card('ap-aging', 'A/P Aging', 'Outstanding payables by age'),
             card('sales-tax', 'Sales Tax', 'Tax collected by invoice'),
+            ...(ReportsPage._isUae() ? [card('vat-201', 'VAT Return (VAT 201)', 'The figures to type into EmaraTax, box by box, with the documents behind each box')] : []),
             card('general-ledger', 'General Ledger', 'All journal entries by account'),
             card('income-by-customer', T('Income by Customer'), Terms.isNonprofit() ? 'Contribution totals per donor' : 'Sales totals per customer'),
             card('past-customers', Terms.text('Past customers'), Terms.text('Past customers: a mailing list by service address and last job date')),
@@ -495,7 +497,7 @@ const ReportsPage = {
         'cash-flow': 'statements', 'financial-statements': 'statements',
         'statement-of-activities': 'statements', 'statement-of-financial-position': 'statements',
         'fund-balances': 'statements', 'functional-expenses': 'statements',
-        'ar-aging': 'customers', 'sales-tax': 'payroll', 'income-by-customer': 'customers',
+        'ar-aging': 'customers', 'sales-tax': 'payroll', 'vat-201': 'payroll', 'income-by-customer': 'customers',
         'past-customers': 'customers', 'sales-by-item': 'customers',
         'estimate-closing-rate': 'customers', 'customer-statement': 'customers',
         'pledges': 'customers', 'giving-statements': 'customers',
@@ -2124,6 +2126,56 @@ const ReportsPage = {
                     </tbody>
                 </table></div>`;
         }, "As Of", true, { reportType: 'balance_sheet', view: 'balance-sheet', prefill, params: bsParams, toolbar: opts.toolbar + ReportsPage._compareToolbar(bsParams, 'Compare to same date last year'), wide: bsParams.compare === 'prior_year' });
+    },
+
+    _isUae() {
+        const s = (typeof App !== 'undefined' && App && App.settings) || {};
+        return !!(s.country_profile && s.country_profile.country === 'AE');
+    },
+
+    // The UAE VAT return (app/services/vat_return.py): box by box in AED, as
+    // EmaraTax asks for it; each box opens to the documents behind it. The
+    // period defaults to the last full quarter.
+    async vat201(prefill) {
+        const aed = v => {
+            const n = Number(v || 0);
+            return `${n < 0 ? '-' : ''}AED ${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        };
+        const kindWords = { invoice: T('Invoice'), sales_receipt: 'Sales receipt', credit_memo: 'Credit note', bill: 'Bill', vendor_credit: 'Supplier credit' };
+        await ReportsPage.openPeriodModal('VAT Return (VAT 201)', 'last_quarter', async (_period, range) => {
+            const data = await API.get(`/reports/vat-201?start_date=${range.start}&end_date=${range.end}`);
+            const docs = box => box.documents.length ? `<details style="margin-top:4px;"><summary style="cursor:pointer; font-size:11px; color:var(--text-muted);">${box.documents.length} document${box.documents.length === 1 ? '' : 's'}</summary>
+                <table style="font-size:11px; margin:4px 0 6px;"><tbody>${box.documents.map(d => `<tr>
+                    <td>${formatDate(d.date)}</td><td>${escapeHtml(kindWords[d.kind] || d.kind)} ${escapeHtml(d.number || '')}</td><td>${escapeHtml(d.name)}</td>
+                    <td class="amount">${aed(d.amount)}</td><td class="amount">${aed(d.vat)}</td></tr>`).join('')}</tbody></table></details>` : '';
+            const rows = data.boxes.map(b => {
+                const total = b.box === '8' || b.box === '11';
+                return `<tr${total ? ' style="font-weight:700; border-top:2px solid var(--gray-300);"' : ''}>
+                    <td style="white-space:nowrap;"><strong>${escapeHtml(b.box)}</strong></td>
+                    <td>${escapeHtml(b.label)}${docs(b)}</td>
+                    <td class="amount">${aed(b.amount)}</td>
+                    <td class="amount">${aed(b.vat)}</td></tr>`;
+            }).join('');
+            const summary = data.summary.map(s => `<tr style="font-weight:700;">
+                    <td><strong>${escapeHtml(s.box)}</strong></td><td>${escapeHtml(s.label)}</td><td></td>
+                    <td class="amount">${aed(s.vat)}</td></tr>`).join('');
+            const unclassified = data.unclassified.length ? `<div role="alert" style="margin:8px 0; padding:8px; border:1px solid var(--danger); font-size:12px;">
+                    <strong>${data.unclassified.length} document${data.unclassified.length === 1 ? '' : 's'} in these dates ${data.unclassified.length === 1 ? 'has' : 'have'} lines with no VAT code and ${data.unclassified.length === 1 ? 'is' : 'are'} not on this return:</strong>
+                    ${data.unclassified.map(d => `${escapeHtml(kindWords[d.kind] || d.kind)} ${escapeHtml(d.number || '')} (${formatDate(d.date)})`).join(', ')}.
+                    Open each and choose its lines' VAT, then run the return again.</div>` : '';
+            const net = Number(data.payable_tax);
+            return `${ReportsPage._exportButtons('vat-201', `start_date=${range.start}&end_date=${range.end}`)}
+                <p style="margin-bottom:8px; color:var(--gray-500);">${formatDate(data.start)} &mdash; ${formatDate(data.end)}${data.emirate ? ` · ${escapeHtml(data.emirate)}` : ' · <span style="color:var(--danger);">set the emirate under Settings, Company</span>'} · all figures in AED</p>
+                ${unclassified}
+                <div class="table-container"><table>
+                    <thead><tr><th scope="col">Box</th><th scope="col">Description</th><th scope="col" class="amount">Amount</th><th scope="col" class="amount">VAT</th></tr></thead>
+                    <tbody>${rows}${summary}</tbody>
+                </table></div>
+                <div style="margin-top:12px; padding:8px; background:var(--gray-50); border:1px solid var(--gray-200); font-size:14px; font-weight:700; color:var(--qb-navy);">
+                    ${net < 0 ? `Refund due from the FTA: ${aed(-net)}` : `VAT to pay the FTA: ${aed(net)}`}
+                </div>
+                <p style="font-size:12px; color:var(--gray-500); margin-top:8px;">${data.notes.map(escapeHtml).join(' ')} Type each box's figures into the VAT 201 form on EmaraTax; this report does not file the return.</p>`;
+        }, 'Dates', false, { view: 'vat-201', prefill });
     },
 
     async salesTax(prefill) {

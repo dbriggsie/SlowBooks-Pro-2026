@@ -21,10 +21,11 @@
 #
 # Every figure is in AED: a document in another currency at the rate it was
 # booked at, as its journal was. Every document counts except a voided one
-# (a draft is posted, so it counts). A line with no VAT code on a UAE
-# company's books (an import, a document from before the codes) is not on
-# the return; the answer lists those documents, so nothing is left out
-# silently. Out-of-scope (OS) and no-VAT (NV) lines, and blocked VAT (BL),
+# (a draft is posted, so it counts). An invoice line saved before the codes
+# takes the one its taxable flag and customer give, as a save would. Any
+# other line with no VAT code (a credit note's or a bill's from before the
+# codes, whose VAT was posted into the cost) is not on the return; the
+# answer lists those documents, so nothing is left out silently. Out-of-scope (OS) and no-VAT (NV) lines, and blocked VAT (BL),
 # are not on the return, as the FTA's form has no place for them.
 # ============================================================================
 
@@ -36,8 +37,22 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from app.services.accounting import _q
-from app.services.country import EMIRATES, normalize_emirate, CountryValueError
-from app.services.vat_codes import EX, P_BL, P_RC, P_SR, SR, ZR, reverse_charge_rate
+from app.services.country import (
+    EMIRATES,
+    CountryValueError,
+    is_uae_address,
+    normalize_emirate,
+)
+from app.services.vat_codes import (
+    EX,
+    P_BL,
+    P_RC,
+    P_SR,
+    SR,
+    ZR,
+    code_for,
+    reverse_charge_rate,
+)
 
 ZERO = Decimal("0")
 EMIRATE_BOX = {name: f"1{letter}" for (_, name), letter in zip(EMIRATES, "abcdefg")}
@@ -170,8 +185,15 @@ def vat_return(db: Session, start: date, end: date) -> dict:
         key = (kind, doc.id)
         meta = info(kind, doc, number, name)
         bases = {SR: ZERO, ZR: ZERO, EX: ZERO}
+        abroad = not is_uae_address(
+            doc.customer.bill_country if doc.customer else None, settings
+        )
         for line in doc.lines:
             code = getattr(line, "vat_code", None)
+            if code is None and getattr(line, "is_taxable", None) is not None:
+                # a line saved before the codes (an invoice's keeps its flag):
+                # the code its flag and customer give, as the save would
+                code = code_for(line.is_taxable, abroad)
             amount = sign * _aed(line.amount, rate)
             if code is None:
                 if line.amount:
@@ -180,6 +202,10 @@ def vat_return(db: Session, start: date, end: date) -> dict:
             if code in bases:
                 bases[code] += amount
         vat = sign * _aed(doc.tax_amount, rate)
+        if key in unclassified and not bases[SR]:
+            # its VAT cannot be told apart from lines nobody has classified:
+            # the document is listed, and none of it is on the return
+            vat = ZERO
         if bases[SR] or vat:
             target = box_1 or "1a"
             if box_1 is None:

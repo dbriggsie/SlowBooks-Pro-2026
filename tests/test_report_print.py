@@ -64,8 +64,12 @@ TITLES = {
     "/api/reports/ar-aging/print": "Accounts Receivable Aging",
     "/api/reports/ap-aging/print": "Accounts Payable Aging",
     "/api/reports/estimate-closing-rate/print": "Estimate Closing Rate: by customer",
+    "/api/reports/vat-201/print": "VAT Return (VAT 201)",
     RECON: "Reconciliation Summary",
 }
+
+# The reports a UAE company's books answer, and a US company's refuse (409).
+UAE_ONLY = {"/api/reports/vat-201/print"}
 
 
 # The construction reports that read only an as-of date, and answer 409 to a
@@ -132,8 +136,15 @@ def test_every_report_pdf_route_has_a_print_route_beside_it():
     assert set(reports.PRINT_ROUTES) | {RECON} == set(TITLES)
 
 
-def test_each_print_page_is_the_pdfs_html_with_the_print_script(client, urls, rendered):
+def test_each_print_page_is_the_pdfs_html_with_the_print_script(
+    client, urls, rendered, db_session
+):
+    from app.services.settings_service import set_setting
+
     for path, (print_url, pdf_url) in urls.items():
+        # the country is set when books are made, so the test sets it itself
+        set_setting(db_session, "company_country", "AE" if path in UAE_ONLY else "US")
+        db_session.commit()
         rendered.clear()
         mode = "construction" if path in AS_OF_ONLY else "business"
         assert (

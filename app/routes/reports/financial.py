@@ -1,3 +1,4 @@
+import re
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Optional
@@ -2754,12 +2755,47 @@ def _csv_download(text: str, filename: str, request: Request):
     return _csv_response(text, filename, request)
 
 
+_DOLLAR_CELL = re.compile(r"^(-?)\$([0-9,]+\.[0-9]{2})$")
+
+
+def _in_home_currency(sections, settings: dict):
+    """A report's money cells as the home currency writes them: the sections
+    are built with dollars (_money), so on AED books "-$1,234.50" prints
+    "-AED 1,234.50". A US company's sections are returned as they are."""
+    from app.services.pdf_service import home_code_of
+
+    code = home_code_of(settings)
+    if not code:
+        return sections
+
+    def cell(value):
+        if isinstance(value, str):
+            m = _DOLLAR_CELL.match(value)
+            if m:
+                return f"{m.group(1)}{code} {m.group(2)}"
+        return value
+
+    out = []
+    for section in sections:
+        section = dict(section)
+        rows = []
+        for row in section.get("rows") or []:
+            if isinstance(row, dict) and isinstance(row.get("cells"), list):
+                row = {**row, "cells": [cell(c) for c in row["cells"]]}
+            rows.append(row)
+        section["rows"] = rows
+        out.append(section)
+    return out
+
+
 def _pdf_response(sections, db, filename: str, landscape: bool = False):
     from fastapi.responses import Response
     from app.services.pdf_service import generate_report_pdf
     from app.services.settings_service import get_all_settings
 
-    pdf_bytes = generate_report_pdf(sections, get_all_settings(db), landscape=landscape)
+    settings = get_all_settings(db)
+    sections = _in_home_currency(sections, settings)
+    pdf_bytes = generate_report_pdf(sections, settings, landscape=landscape)
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
